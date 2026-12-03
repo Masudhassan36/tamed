@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import type { Article, ManuscriptParagraph, RichContentBlock, RichContentRun } from "@/lib/articles";
 import { getArticleLines, hasManuscriptText, isVerseArticle } from "@/lib/articles";
@@ -202,5 +203,9 @@ function renderManuscriptParagraph(paragraph: ManuscriptParagraph, key: string):
     paddingLeft: paragraph.indentLeft === undefined ? undefined : `${paragraph.indentLeft}pt`,
     paddingRight: paragraph.indentRight === undefined ? undefined : `${paragraph.indentRight}pt`,
     textIndent: paragraph.indentFirst === undefined ? undefined : `${paragraph.indentFirst}pt`,
-  }}>{paragraph.runs.length ? renderRuns(paragraph.runs, key) : <br />}</p>;
+  }}>
+    {paragraph.runs.length > 0 && renderRuns(paragraph.runs, key)}
+    {paragraph.image && <Image {...paragraph.image} style={{ maxWidth: "100%", height: "auto" }} />}
+    {!paragraph.runs.length && !paragraph.image && <br />}
+  </p>;
 }
