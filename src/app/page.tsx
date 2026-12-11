@@ -5,11 +5,12 @@ import RatingBadge from "@/components/RatingBadge";
 import TenCard from "@/components/TenCard";
 import SectionTitle from "@/components/SectionTitle";
 import LiveDate from "@/components/LiveDate";
-import ArticleSearch from "@/components/ArticleSearch";
+import HomeJournal from "@/components/HomeJournal";
 import { getAlwaysRecommendedArticles, getFeaturedArticles, getFieldTitle, getLatestIssue, getPublishedArticles, toArticleCardData } from "@/lib/articles";
 import { theTen } from "@/lib/content";
 
-export const dynamic = "force-dynamic";
+// Published articles ship with each deployment; browsing must not invoke a server.
+export const dynamic = "error";
 
 function newestFirst(a: { publishedAt: string | null; id: string }, b: typeof a) {
   return (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") || b.id.localeCompare(a.id);
@@ -33,7 +34,7 @@ export default function Home() {
         <div className="page-width">
           <div className="issue-imprint">
             <span>Independent literary journal</span>
-            <span>Issue {latestIssue} · <LiveDate /></span>
+            <span>Issue {latestIssue} · <LiveDate initialDate={new Date().toISOString()} /></span>
           </div>
           <h1 id="hero-title" className="issue-wordmark">
             <Image src="/images/tamed-wordmark.svg" alt="TAMED" width={692} height={144} priority />
@@ -47,29 +48,20 @@ export default function Home() {
 
       {lead && (
         <section className="issue-lead page-width" aria-labelledby="issue-lead-title">
-          <Link className="image-frame issue-lead-image" href={`/article/${lead.slug}`} aria-label={`Read ${lead.title}`}>
+          <Link className="image-frame issue-lead-image" href={`/article/${lead.slug}`} prefetch={false} aria-label={`Read ${lead.title}`}>
             <Image src={lead.coverImage} alt={lead.imageAlt} fill sizes="(max-width: 720px) 100vw, 54vw" />
           </Link>
           <div className="issue-lead-copy">
             <p className="eyebrow">From Issue {latestIssue} · {getFieldTitle(lead.field)}</p>
-            <h2 id="issue-lead-title"><Link href={`/article/${lead.slug}`}>{lead.title}</Link></h2>
+            <h2 id="issue-lead-title"><Link href={`/article/${lead.slug}`} prefetch={false}>{lead.title}</Link></h2>
             {lead.author && <p className="issue-lead-byline">By {lead.author}</p>}
             <RatingBadge rating={lead.editorialRating} />
-            <Link className="text-link" href={`/article/${lead.slug}`}>Read the piece <span aria-hidden="true">↗</span></Link>
+            <Link className="text-link" href={`/article/${lead.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
           </div>
         </section>
       )}
 
-      <section className="editorial-section page-width homepage-search-section">
-        <ArticleSearch articles={publishedArticles.map(toArticleCardData)} />
-      </section>
-
-      <section className="editorial-section page-width" aria-labelledby="feature-heading">
-        <SectionTitle eyebrow="01 / The journal" title="Featured" number="01" />
-        <div id="feature-heading" className="article-grid">
-          {featuredArticles.map((article) => <ArticleCard key={article.slug} article={toArticleCardData(article)} />)}
-        </div>
-      </section>
+      <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
 
       {topRated.length > 0 && (
         <section className="editorial-section page-width top-rated-section" aria-label="Top Rated">
@@ -115,7 +107,7 @@ export default function Home() {
                 <span className="honor-index">{String(index + 1).padStart(2, "0")}</span>
                 <div className="honor-copy">
                   <p className="article-category">{getFieldTitle(article.field)}</p>
-                  <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+                  <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
                   {article.author && <p>by {article.author}</p>}
                 </div>
                 <RatingBadge rating={article.editorialRating} />

@@ -13,12 +13,12 @@ type ArticleCardProps = {
 export default function ArticleCard({ article, compact = false }: ArticleCardProps) {
   return (
     <article className={compact ? "article-card article-card--compact" : "article-card"}>
-      <Link className="article-image image-frame" href={`/article/${article.slug}`} aria-label={`Read ${article.title}`}>
+      <Link className="article-image image-frame" href={`/article/${article.slug}`} prefetch={false} aria-label={`Read ${article.title}`}>
         <Image src={article.coverImage} alt={article.imageAlt} fill sizes={compact ? "128px" : "(max-width: 640px) 100vw, (max-width: 960px) 50vw, 33vw"} />
       </Link>
       <div className="article-card-copy">
         <p className="article-category">{article.fieldTitle}</p>
-        <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+        <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
         {!compact && article.firstLine && <p className="article-crux">{article.firstLine}</p>}
         <div className="article-card-meta">
           {article.author && <p className="article-author">by {article.author}</p>}

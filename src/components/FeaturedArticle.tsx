@@ -11,18 +11,18 @@ type FeaturedArticleProps = {
 export default function FeaturedArticle({ article }: FeaturedArticleProps) {
   return (
     <article className="featured-article">
-      <Link className="feature-image image-frame" href={`/article/${article.slug}`} aria-label={`Read ${article.title}`}>
+      <Link className="feature-image image-frame" href={`/article/${article.slug}`} prefetch={false} aria-label={`Read ${article.title}`}>
         <Image src={article.coverImage} alt={article.imageAlt} fill priority sizes="(max-width: 900px) 100vw, 58vw" />
         <span className="image-caption">A work from the journal</span>
       </Link>
       <div className="feature-copy">
         <p className="eyebrow">{getFieldTitle(article.field)}</p>
-        <h3><Link href={`/article/${article.slug}`}>{article.title}</Link></h3>
+        <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
         <div className="feature-meta">
           {article.author && <span>By {article.author}</span>}
           <RatingBadge rating={article.editorialRating} />
         </div>
-        <Link className="text-link" href={`/article/${article.slug}`}>Read the piece <span aria-hidden="true">↗</span></Link>
+        <Link className="text-link" href={`/article/${article.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
       </div>
     </article>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 function formatToday(date: Date) {
   return new Intl.DateTimeFormat("en-GB", {
@@ -11,11 +11,15 @@ function formatToday(date: Date) {
   }).format(date);
 }
 
-export default function LiveDate() {
-  const [today, setToday] = useState(() => formatToday(new Date()));
-  useEffect(() => {
-    const timer = window.setInterval(() => setToday(formatToday(new Date())), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+function subscribe(onChange: () => void) {
+  const timer = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(timer);
+}
+
+const getToday = () => formatToday(new Date());
+
+export default function LiveDate({ initialDate }: { initialDate: string }) {
+  // Hydrate with the build's date, then immediately read the current Dhaka date.
+  const today = useSyncExternalStore(subscribe, getToday, () => formatToday(new Date(initialDate)));
   return <time dateTime={today}>{today}</time>;
 }
