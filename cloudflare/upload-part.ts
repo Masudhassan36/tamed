@@ -30,51 +30,39 @@ export async function uploadPart(request: Request) {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null && Number(declaredLength) !== encodedSize) return submissionFailure("Invalid upload size.", 413);
   const metadata = { action: "uploadPart", uploadId, bcwoId, verificationEmail, kind, index };
-  const encoder = new TextEncoder(), decoder = new TextDecoder();
-  const prefix = encoder.encode(JSON.stringify(metadata).slice(0, -1) + ',"data":"');
-  const reader = request.body.getReader();
-  let received = 0, invalid = false;
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) { controller.enqueue(prefix); },
-    async pull(controller) {
-      try {
-        const chunk = await reader.read();
-        if (chunk.done) {
-          if (received !== encodedSize) throw new Error("Incomplete upload");
-          controller.enqueue(encoder.encode('"}'));
-          controller.close();
-          return;
-        }
-        received += chunk.value.byteLength;
-        // Reject every non-base64 byte before forwarding: quotes/backslashes
-        // cannot escape the JSON string or inject another backend action.
-        if (received > encodedSize || /[^A-Za-z0-9+/=]/.test(decoder.decode(chunk.value))) throw new Error("Invalid upload");
-        controller.enqueue(chunk.value);
-      } catch (error) {
-        invalid = true;
-        void reader.cancel().catch(() => {});
-        controller.error(error);
-      }
-    },
-    cancel(reason) { return reader.cancel(reason); },
-  });
-  // Google rejects chunked request bodies. A native fixed-length stream gives
-  // fetch() the exact Content-Length without buffering the part in the Worker.
-  const fixed = new FixedLengthStream(prefix.byteLength + encodedSize + 2);
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode('{"data":"');
+  // Trusted routing/authentication fields go LAST. JSON.parse keeps the last
+  // duplicate key, so untrusted data cannot override action/session/kind/index.
+  // An unbalanced injected JSON structure fails parsing in Apps Script. The
+  // existing storePart then validates exact base64 length, characters and padding.
+  const suffix = encoder.encode('",' + JSON.stringify(metadata).slice(1));
+  const part = new FixedLengthStream(encodedSize);
+  const framed = new FixedLengthStream(prefix.byteLength + encodedSize + suffix.byteLength);
   const pumping = new AbortController();
-  const transferred = body.pipeTo(fixed.writable, { signal: pumping.signal }).then(() => true, () => false);
+  let invalid = false;
+  const input = request.body.pipeTo(part.writable, { signal: pumping.signal });
+  const envelope = (async () => {
+    const head = framed.writable.getWriter();
+    await head.write(prefix);
+    head.releaseLock();
+    // Workerd copies native streams directly: no JS loop/decoding of a 4 MB part.
+    await part.readable.pipeTo(framed.writable, { preventClose: true, signal: pumping.signal });
+    const tail = framed.writable.getWriter();
+    await tail.write(suffix);
+    await tail.close();
+  })();
+  const transferred = Promise.all([input, envelope]).then(() => true, () => {
+    invalid = true;
+    pumping.abort();
+    return false;
+  });
   const label = kind === "manuscript" ? "manuscript" : "cover image";
   try {
-    const result = await sendSubmissionBody(endpoint, fixed.readable, 45_000);
+    const result = await sendSubmissionBody(endpoint, framed.readable, 45_000);
     if (!await transferred) return submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422);
-    return submissionResponse(result, "uploadPart", label);
-  } catch (error) {
-    const failure = invalid ? submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422) : submissionOutage("uploadPart", label);
-    // Temporary preview diagnostics are restricted to the synthetic test ID.
-    // Endpoint URLs are redacted; real writers never receive internal details.
-    if (bcwoId === "MIGRATION-CHECK-NOT-A-REAL-ID" && error instanceof Error) {
-      failure.headers.set("X-Tamed-Test-Error", error.message.replace(/https?:\/\/\S+/g, "[endpoint]").replace(/[^\x20-\x7E]/g, " ").slice(0, 180));
-    }
-    return failure;
+    return submissionResponse(result.code === "INVALID_REQUEST" ? { ...result, code: "PART_INVALID" } : result, "uploadPart", label);
+  } catch {
+    return invalid ? submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422) : submissionOutage("uploadPart", label);
   } finally { pumping.abort(); }
 }

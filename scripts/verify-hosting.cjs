@@ -45,11 +45,20 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.cache, 'no-store');
   calls++;
   if (backendError) throw new Error('Fixture outage');
-  const data = JSON.parse(typeof options.body === 'string' ? options.body : await new Response(options.body).text());
+  let data;
+  try { data = JSON.parse(typeof options.body === 'string' ? options.body : await new Response(options.body).text()); }
+  catch { return Response.json({ success: false, protocol: 1, code: 'INVALID_REQUEST' }); }
   switch (data.action) {
     case 'verify': return Response.json({ success: true, verified: true });
     case 'beginUpload': return Response.json({ success: true, protocol: 1 });
     case 'uploadPart': {
+      assert.equal(data.bcwoId, 'BCWO-MIGRATION-TEST');
+      assert.equal(data.verificationEmail, 'migration@example.invalid');
+      const expected = data.kind === 'manuscript' ? expectedManuscript : expectedCover;
+      const size = Math.min(3_000_000, expected.length - data.index * 3_000_000);
+      if (typeof data.data !== 'string' || data.data.length !== Math.ceil(size / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data.data)) {
+        return Response.json({ success: false, protocol: 1, code: 'PART_INVALID' });
+      }
       const bytes = Buffer.from(data.data, 'base64');
       assert.ok(bytes.length <= 3_000_000);
       parts.set(`${data.kind}:${data.index}`, bytes);
@@ -190,6 +199,9 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
     assert.equal((await nativeWorker.fetch(streamRequest('A"}B'), {})).status, 422, 'JSON injection accepted');
     assert.equal((await nativeWorker.fetch(streamRequest('AAA'), {})).status, 422, 'Truncated part accepted');
     assert.equal((await nativeWorker.fetch(streamRequest('AAAAA'), {})).status, 422, 'Oversized part accepted');
+    let injection = 'AA","action":"beginUpload","bcwoId":"attacker","verificationEmail":"attacker@example.invalid","kind":"wrong","index":99,"data":"AAAA';
+    injection += 'A'.repeat((4 - injection.length % 4) % 4);
+    assert.equal((await nativeWorker.fetch(streamRequest(injection, { 'x-tamed-part-size': String(injection.length / 4 * 3) }), {})).status, 422, 'Untrusted fields overrode the validated upload envelope');
     const beforeRedirectFetch = globalThis.fetch;
     let redirectPosts = 0, redirectGets = 0;
     globalThis.fetch = async (url, options) => {
