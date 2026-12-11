@@ -1,0 +1,35 @@
+import * as submissions from "../src/app/api/submissions/route";
+import * as verifyWriter from "../src/app/api/verify-writer/route";
+import * as verifyBcwo from "../src/app/api/verify-bcwo/route";
+import * as likes from "../src/app/api/likes/route";
+import * as comments from "../src/app/api/comments/route";
+import { withCookies } from "./cookies";
+
+type Route = { GET?: (request: Request) => Promise<Response>; POST?: (request: Request) => Promise<Response> };
+const routes: Record<string, Route> = {
+  "/api/submissions": submissions,
+  "/api/verify-writer": verifyWriter,
+  "/api/verify-bcwo": verifyBcwo,
+  "/api/likes": likes,
+  "/api/comments": comments,
+};
+
+export default {
+  async fetch(request: Request, env: { ASSETS: { fetch(request: Request): Promise<Response> } }) {
+    const pathname = new URL(request.url).pathname;
+    if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    return withCookies(request, async () => {
+      const route = routes[pathname.replace(/\/$/, "")];
+      if (!route) return Response.json({ error: "Not found." }, { status: 404 });
+      const method = request.method === "HEAD" ? "GET" : request.method;
+      const handler = method === "GET" ? route.GET : method === "POST" ? route.POST : undefined;
+      if (!handler) return Response.json({ error: "Method not allowed." }, { status: 405, headers: { Allow: [route.GET && "GET", route.POST && "POST"].filter(Boolean).join(", ") } });
+      try {
+        const response = await handler(request);
+        return request.method === "HEAD" ? new Response(null, response) : response;
+      } catch {
+        return Response.json({ error: "TAMED is temporarily unavailable. Please try again." }, { status: 503 });
+      }
+    });
+  },
+};

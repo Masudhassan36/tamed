@@ -1,18 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tamed",
-  "main": ".open-next/worker.js",
+  "main": ".cloudflare/worker.mjs",
   "compatibility_date": "2026-12-11",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "directory": "out",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
   },
-  "services": [
-    { "binding": "WORKER_SELF_REFERENCE", "service": "tamed" }
-  ],
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://www.tamed.online"
   },
-  "workers_dev": true
+  "workers_dev": true,
+  "preview_urls": false
 }

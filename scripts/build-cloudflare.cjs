@@ -1,0 +1,58 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const ts = require('typescript');
+const root = path.resolve(__dirname, '..');
+const generated = path.join(root, '.cloudflare');
+fs.mkdirSync(generated, { recursive: true });
+
+// Build-time only: derive the API's public slug/ID lookup from the same journal
+// functions used by Next. Full manuscripts must never enter the Worker bundle.
+const previousTs = require.extensions['.ts'];
+require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText, filename);
+const articles = require(path.join(root, 'src/lib/articles.ts')).getPublishedArticles();
+require.extensions['.ts'] = previousTs;
+const entries = articles.map(({ slug, id }) => [slug, { id }]);
+if (new Set(entries.map(([slug]) => slug)).size !== entries.length) throw new Error('Duplicate published slugs');
+const lookup = path.join(generated, 'articles.ts');
+fs.writeFileSync(lookup, `const articles = new Map<string, {id: string}>(${JSON.stringify(entries)});\nexport const getArticleBySlug = (slug: string) => articles.get(slug);\n`);
+
+async function bundle() {
+  const result = await require('esbuild').build({
+    entryPoints: [path.join(root, 'cloudflare/worker.ts')],
+    outfile: path.join(generated, 'worker.mjs'),
+    bundle: true, format: 'esm', platform: 'node', target: 'es2022', minify: true,
+    external: ['node:async_hooks'],
+    define: { 'process.env.NODE_ENV': '"production"' },
+    alias: { 'next/headers': path.join(root, 'cloudflare/cookies.ts'), '@/lib/articles': lookup },
+    plugins: [{ name: 'server-only-marker', setup(build) {
+      build.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'empty-marker' }));
+      build.onLoad({ filter: /.*/, namespace: 'empty-marker' }, () => ({ contents: '', loader: 'js' }));
+    } }],
+    metafile: true,
+  });
+  const inputs = Object.keys(result.metafile.inputs);
+  if (inputs.some(name => name.includes('node_modules/next/') || name.endsWith('articles-data.json') || name.endsWith('rich-content.json'))) {
+    throw new Error('Next runtime or manuscript data leaked into the API Worker');
+  }
+  console.log(`Native API Worker: ${fs.statSync(path.join(generated, 'worker.mjs')).size} bytes; ${entries.length} public article IDs.`);
+  if (process.argv.includes('--api-only')) return;
+  const tests = spawnSync(process.execPath, ['scripts/verify-cloudflare.cjs'], { cwd: root, stdio: 'inherit' });
+  if (tests.status !== 0) throw new Error('Native Worker tests failed');
+
+  // API routes deploy in the Worker above. Temporarily remove only that directory
+  // from Next's static export, and restore it even when the build fails.
+  const api = path.join(root, 'src/app/api');
+  const parked = path.join(generated, 'api-source');
+  if (fs.existsSync(parked)) throw new Error('A previous build left parked API sources; restore them before building');
+  fs.renameSync(api, parked);
+  try {
+    const build = spawnSync(process.execPath, [require.resolve('next/dist/bin/next'), 'build'], {
+      cwd: root, stdio: 'inherit', env: { ...process.env, TAMED_STATIC_EXPORT: '1', NEXT_PUBLIC_SITE_URL: 'https://www.tamed.online' },
+    });
+    if (build.status !== 0) throw new Error('Static journal build failed');
+  } finally { fs.renameSync(parked, api); }
+}
+bundle().catch(error => { console.error(error); process.exitCode = 1; });

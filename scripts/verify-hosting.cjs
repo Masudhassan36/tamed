@@ -69,13 +69,29 @@ globalThis.fetch = async (url, options) => {
   }
 };
 
-const load = name => require(path.join(root, 'src/app/api', name, 'route.ts'));
+let nativeWorker;
+const dispatch = async request => {
+  const headers = new Headers(request.headers);
+  if (cookies.size) headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('; '));
+  const response = await nativeWorker.fetch(new Request(request, { headers }), {});
+  for (const cookie of response.headers.getSetCookie()) {
+    const [entry] = cookie.split(';');
+    const equal = entry.indexOf('=');
+    const name = entry.slice(0, equal), value = decodeURIComponent(entry.slice(equal + 1));
+    if (/Max-Age=0(?:;|$)/i.test(cookie)) cookies.delete(name); else cookies.set(name, value);
+    if (value) writes.push({ httpOnly: /HttpOnly/i.test(cookie), secure: /Secure/i.test(cookie), sameSite: /SameSite=lax/i.test(cookie) ? 'lax' : '' });
+  }
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  return response;
+};
+const load = name => nativeWorker ? { GET: dispatch, POST: dispatch } : require(path.join(root, 'src/app/api', name, 'route.ts'));
 const jsonRequest = (route, body, headers = {}) => new Request(`https://tamed.test/api/${route}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
 });
 const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migration@example.invalid' };
 
 (async () => {
+  if (process.env.TAMED_TEST_NATIVE === '1') nativeWorker = (await import('../.cloudflare/worker.mjs')).default;
   const verify = load('verify-writer');
   assert.deepEqual(await (await verify.POST(jsonRequest('verify-writer', credentials))).json(), { status: 'verified' });
   assert.equal((await load('verify-bcwo').POST(jsonRequest('verify-bcwo', {}))).status, 400);
@@ -129,6 +145,26 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
   assert.equal((await list.json()).remembered, true);
   assert.equal((await comments.POST(jsonRequest('comments', { article: slug, text: 'Fixture only' }))).status, 201);
   assert.equal((await comments.POST(jsonRequest('comments', { article: slug, text: 'Fixture only' }, { 'sec-fetch-site': 'cross-site' }))).status, 403);
+  if (nativeWorker) {
+    assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/unknown'), {})).status, 404);
+    assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/submissions'), {})).status, 405);
+    assert.equal((await nativeWorker.fetch(new Request(`https://tamed.test/api/likes?article=${slug}`, { method: 'HEAD' }), {})).body, null);
+    const crossSite = new FormData();
+    assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/submissions', { method: 'POST', headers: { host: 'tamed.test', origin: 'https://other.test' }, body: crossSite }), {})).status, 403);
+    const beforeConcurrentFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      const data = JSON.parse(options.body);
+      await new Promise(resolve => setTimeout(resolve, data.commentSession === 'reader-one' ? 10 : 1));
+      return Response.json({ success: true, likes: data.commentSession === 'reader-one' ? 1 : 2, liked: true, commentSession: data.commentSession });
+    };
+    const results = await Promise.all(['reader-one', 'reader-two'].map(value => nativeWorker.fetch(new Request('https://tamed.test/api/likes', {
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: `tamed-comment-session=${value}` }, body: JSON.stringify({ article: slug, liked: true }),
+    }), {})));
+    assert.deepEqual(await Promise.all(results.map(result => result.json())), [{ likes: 1, liked: true }, { likes: 2, liked: true }]);
+    results.forEach((result, index) => assert.ok(result.headers.get('set-cookie').includes(index === 0 ? 'reader-one' : 'reader-two')));
+    globalThis.fetch = beforeConcurrentFetch;
+    console.log('PASS: native Worker routing, HEAD, cookies and overlapping reader-session isolation.');
+  }
   backendError = true;
   assert.equal((await verify.POST(jsonRequest('verify-writer', credentials))).status, 503);
   assert.equal((await post('finishUpload', {})).status, 504);

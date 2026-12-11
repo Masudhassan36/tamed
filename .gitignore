@@ -17,6 +17,7 @@
 /.next/
 /.open-next/
 /.wrangler/
+/.cloudflare/
 .dev.vars*
 /out/
 

@@ -8,9 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "test:hosting": "node scripts/verify-hosting.cjs",
-    "build:cloudflare": "npm run test:hosting && eslint src/app/authors/page.tsx src/components/AuthorDirectory.tsx && opennextjs-cloudflare build",
-    "preview:cloudflare": "opennextjs-cloudflare preview",
-    "deploy:cloudflare": "opennextjs-cloudflare deploy"
+    "build:cloudflare": "npm run test:hosting && node scripts/build-cloudflare.cjs",
+    "preview:cloudflare": "wrangler dev",
+    "deploy:cloudflare": "wrangler deploy",
+    "test:cloudflare": "node scripts/verify-cloudflare.cjs"
   },
   "dependencies": {
     "next": "16.4.5",
@@ -24,7 +25,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
-    "@opennextjs/cloudflare": "1.21.0",
+    "esbuild": "0.28.2",
     "wrangler": "4.173.1",
     "tailwindcss": "^4",
     "typescript": "^5"
