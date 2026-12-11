@@ -26,6 +26,7 @@ Module._resolveFilename = function (name, ...args) {
 };
 Module._load = function (name, ...args) {
   if (name === 'server-only') return {};
+  if (name === 'next/link') return ({ children, ...props }) => require('react').createElement('a', props, children);
   if (name === 'next/headers') return { cookies: async () => ({
     get: key => cookies.has(key) ? { value: cookies.get(key) } : undefined,
     has: key => cookies.has(key),
@@ -34,8 +35,8 @@ Module._load = function (name, ...args) {
   }) };
   return originalLoad.call(this, name, ...args);
 };
-Module._extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+Module._extensions['.tsx'] = Module._extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText, filename);
 
 globalThis.fetch = async (url, options) => {
@@ -107,6 +108,14 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
     assert.deepEqual(await (await post('finishUpload', {})).json(), { submissionId: 'MIGRATION-TEST-ONLY' });
   }
   const journal = require(path.join(root, 'src/lib/articles.ts'));
+  const fullArticles = journal.getPublishedArticles();
+  const directoryArticles = fullArticles.map(({ author, editorialRating, slug, title, publishedAt, issue }) => ({ author, editorialRating, slug, title, publishedAt, issue }));
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const AuthorDirectory = require(path.join(root, 'src/components/AuthorDirectory.tsx')).default;
+  assert.equal(renderToStaticMarkup(React.createElement(AuthorDirectory, { articles: directoryArticles })), renderToStaticMarkup(React.createElement(AuthorDirectory, { articles: fullArticles })), 'Author directory or ranking changed');
+  assert.ok(Buffer.byteLength(JSON.stringify(directoryArticles)) < Buffer.byteLength(JSON.stringify(fullArticles)) / 10, 'Author payload remains too large');
+  console.log(`PASS: author directory markup unchanged; browser data ${Buffer.byteLength(JSON.stringify(fullArticles))} -> ${Buffer.byteLength(JSON.stringify(directoryArticles))} bytes.`);
   const slug = journal.getPublishedArticles()[0].slug;
   const likes = load('likes'), comments = load('comments');
   assert.equal((await likes.GET(new Request(`https://tamed.test/api/likes?article=${slug}`))).headers.get('Cache-Control'), 'private, no-store');

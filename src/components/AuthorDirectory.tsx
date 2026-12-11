@@ -14,10 +14,12 @@ const authorAliases = new Map([
   ["samiha mumtaj", "Samiha"],
 ]);
 
-export default function AuthorDirectory({ articles }: { articles: Article[] }) {
+export type AuthorWork = Pick<Article, "author" | "editorialRating" | "slug" | "title" | "publishedAt" | "issue">;
+
+export default function AuthorDirectory({ articles }: { articles: AuthorWork[] }) {
   const [query, setQuery] = useState("");
   const authors = useMemo(() => {
-    const groups = new Map<string, Article[]>();
+    const groups = new Map<string, AuthorWork[]>();
     for (const article of articles) {
       if (!article.author) continue;
       const name = authorAliases.get(article.author.trim().toLowerCase()) ?? article.author;

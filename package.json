@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:hosting": "node scripts/verify-hosting.cjs",
-    "build:cloudflare": "npm run test:hosting && opennextjs-cloudflare build",
+    "build:cloudflare": "npm run test:hosting && eslint src/app/authors/page.tsx src/components/AuthorDirectory.tsx && opennextjs-cloudflare build",
     "preview:cloudflare": "opennextjs-cloudflare preview",
     "deploy:cloudflare": "opennextjs-cloudflare deploy"
   },

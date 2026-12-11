@@ -16,7 +16,7 @@ export default function AuthorsPage() {
         <p>Writers rank by total points across rated published pieces. Each piece earns its numerical rating minus 2.5 points. A plus adds half a point, so 4+ is a rating of 4.5 and earns 2 points.</p>
         <p>Ties go to the higher average rating, then more 5 ratings, then more 4+ ratings, then alphabetical order. Writers without rated pieces appear last.</p>
       </header>
-      <AuthorDirectory articles={getPublishedArticles()} />
+      <AuthorDirectory articles={getPublishedArticles().map(({ author, editorialRating, slug, title, publishedAt, issue }) => ({ author, editorialRating, slug, title, publishedAt, issue }))} />
     </main>
   );
 }
