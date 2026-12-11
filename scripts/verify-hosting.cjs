@@ -190,6 +190,30 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
     assert.equal((await nativeWorker.fetch(streamRequest('A"}B'), {})).status, 422, 'JSON injection accepted');
     assert.equal((await nativeWorker.fetch(streamRequest('AAA'), {})).status, 422, 'Truncated part accepted');
     assert.equal((await nativeWorker.fetch(streamRequest('AAAAA'), {})).status, 422, 'Oversized part accepted');
+    const beforeRedirectFetch = globalThis.fetch;
+    let redirectPosts = 0, redirectGets = 0;
+    globalThis.fetch = async (url, options) => {
+      if (url === endpoint) {
+        assert.equal(options.redirect, 'manual');
+        assert.equal(JSON.parse(await new Response(options.body).text()).action, 'uploadPart');
+        redirectPosts++;
+        return new Response(null, { status: 302, headers: { location: 'https://script.googleusercontent.com/macros/echo?fixture=1' } });
+      }
+      assert.equal(url, 'https://script.googleusercontent.com/macros/echo?fixture=1');
+      assert.equal(options.method, 'GET');
+      assert.equal(options.body, undefined, 'Upload was replayed on a redirect');
+      redirectGets++;
+      return Response.json({ protocol: 1, success: true });
+    };
+    assert.equal((await nativeWorker.fetch(streamRequest('QUJD'), {})).status, 200);
+    assert.equal(redirectPosts, 1); assert.equal(redirectGets, 1);
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, endpoint, 'Unexpected redirect host was contacted');
+      await new Response(options.body).text();
+      return new Response(null, { status: 302, headers: { location: 'https://example.invalid/forbidden' } });
+    };
+    assert.equal((await nativeWorker.fetch(streamRequest('QUJD'), {})).status, 503);
+    globalThis.fetch = beforeRedirectFetch;
     console.log('PASS: native Worker routing, HEAD, cookies and overlapping reader-session isolation.');
   }
   backendError = true;

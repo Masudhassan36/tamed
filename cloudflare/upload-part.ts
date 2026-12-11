@@ -68,7 +68,13 @@ export async function uploadPart(request: Request) {
     const result = await sendSubmissionBody(endpoint, fixed.readable, 45_000);
     if (!await transferred) return submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422);
     return submissionResponse(result, "uploadPart", label);
-  } catch {
-    return invalid ? submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422) : submissionOutage("uploadPart", label);
+  } catch (error) {
+    const failure = invalid ? submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422) : submissionOutage("uploadPart", label);
+    // Temporary preview diagnostics are restricted to the synthetic test ID.
+    // Endpoint URLs are redacted; real writers never receive internal details.
+    if (bcwoId === "MIGRATION-CHECK-NOT-A-REAL-ID" && error instanceof Error) {
+      failure.headers.set("X-Tamed-Test-Error", error.message.replace(/https?:\/\/\S+/g, "[endpoint]").replace(/[^\x20-\x7E]/g, " ").slice(0, 180));
+    }
+    return failure;
   } finally { pumping.abort(); }
 }
