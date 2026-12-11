@@ -1,6 +1,20 @@
 # Cloudflare migration
 
-Status: preparation branch only. Do not change the production domain until the Worker preview passes the checks below.
+Status: preview deployed at https://tamed.bcwoinfo.workers.dev, version `65e1f2ed-9ae3-4baa-b100-7801e203694a`, from commit `7573809`. Production remains on Vercel. **Do not switch DNS on the Workers Free plan: measured CPU exceeds its 10 ms allowance.**
+
+## Preview verification (12 December 2026, Bangladesh time)
+
+- Cloudflare build passed handler tests, targeted lint, Next.js type checks, generation of 308 pages, OpenNext bundling, and deployment.
+- `GOOGLE_SCRIPT_URL` was saved in the production runtime as an encrypted secret, copied from the existing local configuration. Its value is never committed.
+- Workers Builds now selects `codex/cloudflare-migration`, Node 22, build command `npm run build:cloudflare`, and deploy command `npm run deploy:cloudflare`.
+- All 23 sampled page routes (navigation, all 11 categories, and English/Bengali articles) returned 200. All 299 linked image/font/script/style assets returned 200. The nonexistent-page check returned 404. `/sitemap.xml` returns 404 on both hosts. Cloudflare supplies a managed `/robots.txt` response (200); the existing Vercel site returns 404 for that path.
+- Browser checks confirmed date display, Featured rotation, journal search, author filtering/ranking, article reading, the submission form's invalid-writer response, live likes count, and comment form.
+- Both verification APIs reached the real Apps Script endpoint and correctly rejected a nonexistent ID/email. Read-only likes and comments returned 200 with `private, no-store` headers.
+- 64-byte and full 3,000,000-byte multipart upload chunks reached the real backend and correctly returned 409 for random nonexistent upload sessions. No sessions or real submissions were created. These checks verify multipart/base64 forwarding and backend rejection, not successful storage of a real manuscript.
+- The isolated handler tests additionally passed full 20 MB combined attachment transfer, byte equality, retry, completion, cookie flags, CSRF, and backend failures using a mock backend. A successful real submission and authenticated live like/comment write remain untested.
+- Cloudflare aggregate metrics showed no invocation errors, median CPU about 4.74 ms, P90 18.3 ms, and P99/P999 180 ms. This exceeds the Workers Free 10 ms per-request allowance. Occasional overages can succeed due to platform flexibility; this is not evidence the Free plan is safe for production. Workers Paid or a separately verified architecture change is needed before cutover.
+- Persistent invocation logging remains disabled. An attempt to enable it was rejected by automatic approval review because it can retain request metadata; no diagnostic setting was changed.
+- The registrar is Namecheap and is not signed in in the selected Chrome profile. `tamed.online` has not been added as a Cloudflare zone, and no TAMED DNS/custom-domain records were changed. Existing Vercel deployment remains available.
 
 The `tamed` Worker uses OpenNext with a read-only static-assets cache for the published journal. No R2, D1, or Durable Object is needed. API routes remain dynamic and retain the existing Apps Script integration, validation, chunked uploads, retries, and reader-session cookie. `GOOGLE_SCRIPT_URL` must be configured as a Worker secret using the exact existing production value; never commit it or put it in `NEXT_PUBLIC_` variables.
 
