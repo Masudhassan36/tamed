@@ -4,6 +4,7 @@ import * as verifyBcwo from "../src/app/api/verify-bcwo/route";
 import * as likes from "../src/app/api/likes/route";
 import * as comments from "../src/app/api/comments/route";
 import { withCookies } from "./cookies";
+import { uploadPart } from "./upload-part";
 
 type Route = { GET?: (request: Request) => Promise<Response>; POST?: (request: Request) => Promise<Response> };
 const routes: Record<string, Route> = {
@@ -14,11 +15,13 @@ const routes: Record<string, Route> = {
   "/api/comments": comments,
 };
 
-export default {
+const worker = {
   async fetch(request: Request, env: { ASSETS: { fetch(request: Request): Promise<Response> } }) {
     const pathname = new URL(request.url).pathname;
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     return withCookies(request, async () => {
+      if (pathname === "/api/submissions" && request.method === "GET") return Response.json({ uploadTransport: "base64-stream", partBytes: 3_000_000 });
+      if (pathname === "/api/submissions/part" && request.method === "POST") return uploadPart(request);
       const route = routes[pathname.replace(/\/$/, "")];
       if (!route) return Response.json({ error: "Not found." }, { status: 404 });
       const method = request.method === "HEAD" ? "GET" : request.method;
@@ -33,3 +36,4 @@ export default {
     });
   },
 };
+export default worker;

@@ -44,7 +44,7 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.cache, 'no-store');
   calls++;
   if (backendError) throw new Error('Fixture outage');
-  const data = JSON.parse(options.body);
+  const data = JSON.parse(typeof options.body === 'string' ? options.body : await new Response(options.body).text());
   switch (data.action) {
     case 'verify': return Response.json({ success: true, verified: true });
     case 'beginUpload': return Response.json({ success: true, protocol: 1 });
@@ -98,6 +98,17 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
   const submissions = load('submissions');
   assert.equal((await submissions.POST(jsonRequest('submissions', {}))).status, 400);
   const post = async (action, extra) => {
+    if (nativeWorker && process.env.TAMED_TEST_STREAM === '1' && action === 'uploadPart') {
+      const bytes = Buffer.from(await extra.part.arrayBuffer());
+      return dispatch(new Request('https://tamed.test/api/submissions/part', {
+        method: 'POST', body: bytes.toString('base64'), headers: {
+          origin: 'https://tamed.test', 'content-type': 'text/plain;charset=US-ASCII',
+          'x-tamed-upload-id': '11111111-2222-4333-8444-555555555555',
+          'x-tamed-writer-id': encodeURIComponent(credentials.bcwoId), 'x-tamed-writer-email': encodeURIComponent(credentials.verificationEmail),
+          'x-tamed-part-kind': extra.kind, 'x-tamed-part-index': extra.index, 'x-tamed-part-size': String(bytes.length),
+        },
+      }));
+    }
     const form = new FormData();
     for (const [key, value] of Object.entries({ action, uploadId: '11111111-2222-4333-8444-555555555555', ...credentials, ...extra })) form.append(key, value);
     return submissions.POST(new Request('https://tamed.test/api/submissions', { method: 'POST', headers: { origin: 'https://tamed.test', host: 'tamed.test' }, body: form }));
@@ -147,7 +158,8 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
   assert.equal((await comments.POST(jsonRequest('comments', { article: slug, text: 'Fixture only' }, { 'sec-fetch-site': 'cross-site' }))).status, 403);
   if (nativeWorker) {
     assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/unknown'), {})).status, 404);
-    assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/submissions'), {})).status, 405);
+    assert.deepEqual(await (await nativeWorker.fetch(new Request('https://tamed.test/api/submissions'), {})).json(), { uploadTransport: 'base64-stream', partBytes: 3000000 });
+    assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/submissions', { method: 'PUT' }), {})).status, 405);
     assert.equal((await nativeWorker.fetch(new Request(`https://tamed.test/api/likes?article=${slug}`, { method: 'HEAD' }), {})).body, null);
     const crossSite = new FormData();
     assert.equal((await nativeWorker.fetch(new Request('https://tamed.test/api/submissions', { method: 'POST', headers: { host: 'tamed.test', origin: 'https://other.test' }, body: crossSite }), {})).status, 403);
@@ -163,6 +175,20 @@ const credentials = { bcwoId: 'BCWO-MIGRATION-TEST', verificationEmail: 'migrati
     assert.deepEqual(await Promise.all(results.map(result => result.json())), [{ likes: 1, liked: true }, { likes: 2, liked: true }]);
     results.forEach((result, index) => assert.ok(result.headers.get('set-cookie').includes(index === 0 ? 'reader-one' : 'reader-two')));
     globalThis.fetch = beforeConcurrentFetch;
+    const partHeaders = {
+      origin: 'https://tamed.test', 'content-type': 'text/plain',
+      'x-tamed-upload-id': '11111111-2222-4333-8444-555555555555', 'x-tamed-writer-id': credentials.bcwoId,
+      'x-tamed-writer-email': credentials.verificationEmail, 'x-tamed-part-kind': 'manuscript', 'x-tamed-part-index': '0', 'x-tamed-part-size': '3',
+    };
+    const streamRequest = (body, headers = {}) => new Request('https://tamed.test/api/submissions/part', { method: 'POST', headers: { ...partHeaders, ...headers }, body });
+    const beforeInvalid = calls;
+    assert.equal((await nativeWorker.fetch(streamRequest('QUJD', { origin: 'https://other.test' }), {})).status, 403);
+    assert.equal((await nativeWorker.fetch(streamRequest('QUJD', { 'x-tamed-part-size': '3000001' }), {})).status, 400);
+    assert.equal((await nativeWorker.fetch(streamRequest('QUJD', { 'content-length': '5' }), {})).status, 413);
+    assert.equal(calls, beforeInvalid, 'Invalid stream envelope reached the backend');
+    assert.equal((await nativeWorker.fetch(streamRequest('A"}B'), {})).status, 422, 'JSON injection accepted');
+    assert.equal((await nativeWorker.fetch(streamRequest('AAA'), {})).status, 422, 'Truncated part accepted');
+    assert.equal((await nativeWorker.fetch(streamRequest('AAAAA'), {})).status, 422, 'Oversized part accepted');
     console.log('PASS: native Worker routing, HEAD, cookies and overlapping reader-session isolation.');
   }
   backendError = true;

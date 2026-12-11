@@ -1,6 +1,8 @@
 import { categorySlugs } from "@/lib/content";
-import { callSubmissionScript, writerRejection } from "@/lib/submission-service";
-import { EMAIL_PATTERN, isUploadId, manuscriptExtension, MAX_ATTACHMENT_BYTES, PART_BYTES, uploadSizeMessage, writerMessages, type Attachment } from "@/lib/submission-upload";
+import { callSubmissionScript } from "@/lib/submission-service";
+import { EMAIL_PATTERN, isUploadId, manuscriptExtension, MAX_ATTACHMENT_BYTES, PART_BYTES, uploadSizeMessage, type Attachment } from "@/lib/submission-upload";
+
+import { submissionResponse, submissionOutage, submissionUnavailable } from "@/lib/submission-response";
 
 export const maxDuration = 60;
 
@@ -87,32 +89,11 @@ export async function POST(request: Request) {
   }
 
   const endpoint = process.env.GOOGLE_SCRIPT_URL?.trim();
-  const unavailable = "TAMED can’t accept submissions right now. Try again later or contact the editors if the problem continues.";
-  if (!endpoint) return fail(unavailable, 503);
+  if (!endpoint) return fail(submissionUnavailable, 503);
   try {
     const result = await callSubmissionScript(endpoint, payload, 45_000);
-    if (result.protocol !== 1) return fail(unavailable, 503);
-    const rejection = writerRejection(result);
-    if (rejection) return fail(writerMessages[rejection], 422);
-    if (result.success && result.submissionId) return Response.json({ submissionId: result.submissionId });
-    if (result.success && action !== "finishUpload") return Response.json({});
-    switch (result.code) {
-      case "SESSION_EXPIRED": return fail("Your upload timed out. Reload the page, then submit again.", 409);
-      case "SESSION_CHANGED": return fail("The submission details changed during upload. Reload the page and start the submission again.", 409);
-      case "PART_INVALID": return fail(`TAMED couldn’t finish uploading the ${fileLabel || "attached file"}. Reattach the original file and try again.`, 422);
-      case "MANUSCRIPT_INCOMPLETE": return fail("The manuscript did not finish uploading. Click Submit work again to resume.", 409);
-      case "COVER_INCOMPLETE": return fail("The cover image did not finish uploading. Click Submit work again to resume.", 409);
-      case "BUSY": return fail("TAMED is finishing another upload. Wait a few seconds and click Submit work again.", 503);
-      case "REGISTER_ERROR": return fail("TAMED couldn’t check your BCWO registration. Try again shortly or contact the editors if it continues.", 503);
-      case "DRIVE_ERROR": return fail(`TAMED couldn’t save your ${fileLabel || (result.stage === "saving manuscript" ? "manuscript" : result.stage === "saving cover" ? "cover image" : "files")}. Wait a moment and click Submit work again.`, 503);
-      case "SHEET_ERROR": return fail("TAMED couldn’t save your submission. Wait a moment and click Submit work again.", 503);
-      case "COMMIT_UNCERTAIN": return fail("TAMED could not confirm that the submission was saved. Click Submit work again with the same details to check. Contact the editors if this continues.", 503);
-    }
+    return submissionResponse(result, action, fileLabel);
   } catch {
-    if (action === "finishUpload") return fail("TAMED couldn’t confirm that your submission was saved. Click Submit work again with the same details to check.", 504);
-    return fail(fileLabel
-      ? `The ${fileLabel} didn’t finish uploading. Wait a moment and click Submit work again.`
-      : unavailable, 503);
+    return submissionOutage(action, fileLabel);
   }
-  return fail("TAMED could not confirm this upload. Try again with the same details, or contact the editors if it continues.", 502);
 }

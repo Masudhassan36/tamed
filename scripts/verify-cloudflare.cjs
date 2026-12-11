@@ -1,5 +1,12 @@
 const { spawnSync } = require('node:child_process');
-const result = spawnSync(process.execPath, ['scripts/verify-hosting.cjs'], {
-  stdio: 'inherit', env: { ...process.env, TAMED_TEST_NATIVE: '1' },
-});
-process.exitCode = result.status ?? 1;
+for (const streaming of ['0', '1']) {
+  console.log(streaming === '1' ? 'Testing streamed upload transport' : 'Testing legacy multipart compatibility');
+  const result = spawnSync(process.execPath, ['scripts/verify-hosting.cjs'], {
+    stdio: 'inherit', env: { ...process.env, TAMED_TEST_NATIVE: '1', TAMED_TEST_STREAM: streaming },
+  });
+  if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
+}
+if (!process.exitCode) {
+  const client = spawnSync(process.execPath, ['scripts/verify-upload-client.cjs'], { stdio: 'inherit' });
+  process.exitCode = client.status ?? 1;
+}

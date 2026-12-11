@@ -1,7 +1,7 @@
 import "server-only";
 import { EMAIL_PATTERN, type VerificationStatus } from "./submission-upload";
 
-type ScriptResult = {
+export type ScriptResult = {
   success: boolean;
   verified?: boolean;
   submissionId?: string;
@@ -29,10 +29,15 @@ export function writerRejection(result: ScriptResult) {
 }
 
 export async function callSubmissionScript(endpoint: string, data: object, timeout: number): Promise<ScriptResult> {
+  return sendSubmissionBody(endpoint, JSON.stringify(data), timeout);
+}
+
+export async function sendSubmissionBody(endpoint: string, body: BodyInit, timeout: number): Promise<ScriptResult> {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    body,
+    ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
     signal: AbortSignal.timeout(timeout),
     cache: "no-store",
   });

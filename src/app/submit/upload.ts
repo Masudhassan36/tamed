@@ -2,8 +2,47 @@ import { manuscriptExtension, PART_BYTES, type Attachment, type AttachmentKind, 
 
 export class WriterFacingError extends Error {}
 
+let streamingTransport: Promise<boolean> | undefined;
+async function supportsStreamingUpload() {
+  streamingTransport ??= fetch("/api/submissions", { cache: "no-store", signal: AbortSignal.timeout(8_000) })
+    .then(async response => {
+      if (!response.ok) return false;
+      const capabilities = await response.json();
+      return capabilities.uploadTransport === "base64-stream" && capabilities.partBytes === PART_BYTES;
+    }).catch(() => false);
+  return streamingTransport;
+}
+
+async function streamPart(data: FormData, part: Blob) {
+  const encoded = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new WriterFacingError("TAMED couldn’t read your attached file. Reattach it and try again."));
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.readAsDataURL(part);
+  });
+  return fetch("/api/submissions/part", {
+    method: "POST", signal: AbortSignal.timeout(65_000),
+    headers: {
+      "Content-Type": "text/plain;charset=US-ASCII",
+      "X-Tamed-Upload-Id": String(data.get("uploadId") ?? ""),
+      "X-Tamed-Writer-Id": encodeURIComponent(String(data.get("bcwoId") ?? "")),
+      "X-Tamed-Writer-Email": encodeURIComponent(String(data.get("verificationEmail") ?? "")),
+      "X-Tamed-Part-Kind": String(data.get("kind") ?? ""),
+      "X-Tamed-Part-Index": String(data.get("index") ?? ""),
+      "X-Tamed-Part-Size": String(part.size),
+    },
+    body: encoded,
+  });
+}
+
 export async function postUpload(data: FormData): Promise<SubmissionResponse> {
-  const response = await fetch("/api/submissions", { method: "POST", body: data, signal: AbortSignal.timeout(65_000) });
+  const part = data.get("part");
+  const response = data.get("action") === "uploadPart" && part instanceof Blob && await supportsStreamingUpload()
+    ? await streamPart(data, part)
+    : await fetch("/api/submissions", { method: "POST", body: data, signal: AbortSignal.timeout(65_000) });
   const result = await response.json().catch(() => null) as (SubmissionResponse & { kind?: string }) | null;
   if (!response.ok && result?.kind === "submission-error" && typeof result.error === "string") {
     throw new WriterFacingError(result.error);
