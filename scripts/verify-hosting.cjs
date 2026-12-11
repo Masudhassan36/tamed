@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
+require('./fixed-length-fixture.cjs');
 const root = path.resolve(__dirname, '..');
 const originalLoad = Module._load;
 const originalResolve = Module._resolveFilename;

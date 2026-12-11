@@ -2,6 +2,8 @@ import { sendSubmissionBody } from "../src/lib/submission-service";
 import { EMAIL_PATTERN, isUploadId, MAX_ATTACHMENT_BYTES, PART_BYTES } from "../src/lib/submission-upload";
 import { submissionFailure, submissionResponse, submissionOutage, submissionUnavailable } from "../src/lib/submission-response";
 
+declare const FixedLengthStream: { new(length: number): { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> } };
+
 // The browser encodes the existing 3 MB part. The Worker validates its envelope
 // and streams the same Apps Script JSON protocol without buffering/stringifying
 // a 4 MB string. Apps Script still authenticates the session and validates bytes.
@@ -29,10 +31,11 @@ export async function uploadPart(request: Request) {
   if (declaredLength !== null && Number(declaredLength) !== encodedSize) return submissionFailure("Invalid upload size.", 413);
   const metadata = { action: "uploadPart", uploadId, bcwoId, verificationEmail, kind, index };
   const encoder = new TextEncoder(), decoder = new TextDecoder();
+  const prefix = encoder.encode(JSON.stringify(metadata).slice(0, -1) + ',"data":"');
   const reader = request.body.getReader();
   let received = 0, invalid = false;
   const body = new ReadableStream<Uint8Array>({
-    start(controller) { controller.enqueue(encoder.encode(JSON.stringify(metadata).slice(0, -1) + ',"data":"')); },
+    start(controller) { controller.enqueue(prefix); },
     async pull(controller) {
       try {
         const chunk = await reader.read();
@@ -55,11 +58,17 @@ export async function uploadPart(request: Request) {
     },
     cancel(reason) { return reader.cancel(reason); },
   });
+  // Google rejects chunked request bodies. A native fixed-length stream gives
+  // fetch() the exact Content-Length without buffering the part in the Worker.
+  const fixed = new FixedLengthStream(prefix.byteLength + encodedSize + 2);
+  const pumping = new AbortController();
+  const transferred = body.pipeTo(fixed.writable, { signal: pumping.signal }).then(() => true, () => false);
   const label = kind === "manuscript" ? "manuscript" : "cover image";
   try {
-    const result = await sendSubmissionBody(endpoint, body, 45_000);
+    const result = await sendSubmissionBody(endpoint, fixed.readable, 45_000);
+    if (!await transferred) return submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422);
     return submissionResponse(result, "uploadPart", label);
   } catch {
     return invalid ? submissionFailure(`TAMED couldn’t finish uploading the ${label}. Reattach the original file and try again.`, 422) : submissionOutage("uploadPart", label);
-  }
+  } finally { pumping.abort(); }
 }
