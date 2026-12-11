@@ -37,35 +37,23 @@ export async function uploadPart(request: Request) {
   // An unbalanced injected JSON structure fails parsing in Apps Script. The
   // existing storePart then validates exact base64 length, characters and padding.
   const suffix = encoder.encode('",' + JSON.stringify(metadata).slice(1));
+  const exactPart = new FixedLengthStream(encodedSize);
   const framed = new FixedLengthStream(prefix.byteLength + encodedSize + suffix.byteLength);
   const pumping = new AbortController();
-  const reader = request.body.getReader();
-  let received = 0, invalid = false;
-  const body = new ReadableStream<Uint8Array>({
+  let invalid = false;
+  // Default TransformStream forwarding is native; JS runs only once at start
+  // and once at EOF. Separate exact-length streams guard both part and envelope.
+  const envelope = new TransformStream<Uint8Array, Uint8Array>({
     start(controller) { controller.enqueue(prefix); },
-    async pull(controller) {
-      try {
-        const chunk = await reader.read();
-        if (chunk.done) {
-          if (received !== encodedSize) throw new Error("Incomplete upload");
-          controller.enqueue(suffix);
-          controller.close();
-          return;
-        }
-        received += chunk.value.byteLength;
-        if (received > encodedSize) throw new Error("Oversized upload");
-        // Forward opaque bytes. Apps Script performs the existing base64
-        // validation; no multi-megabyte text decoding/regexp runs in the Worker.
-        controller.enqueue(chunk.value);
-      } catch (error) {
-        invalid = true;
-        void reader.cancel().catch(() => {});
-        controller.error(error);
-      }
-    },
-    cancel(reason) { return reader.cancel(reason); },
+    flush(controller) { controller.enqueue(suffix); },
   });
-  const transferred = body.pipeTo(framed.writable, { signal: pumping.signal }).then(() => true, () => false);
+  const input = request.body.pipeTo(exactPart.writable, { signal: pumping.signal });
+  const output = exactPart.readable.pipeThrough(envelope).pipeTo(framed.writable, { signal: pumping.signal });
+  const transferred = Promise.all([input, output]).then(() => true, () => {
+    invalid = true;
+    pumping.abort();
+    return false;
+  });
   const label = kind === "manuscript" ? "manuscript" : "cover image";
   try {
     const result = await sendSubmissionBody(endpoint, framed.readable, 45_000);
