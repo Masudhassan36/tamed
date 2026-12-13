@@ -1,1 +1,1 @@
-export default function UntamedBadge() { return <span className="untamed-badge" title="The Untamed — top 10% of ranked writers" aria-label="The Untamed: top ten percent writer">✦ The Untamed</span>; }
+export default function UntamedBadge() { return <span className="untamed-badge" title="The Untamed — top 10% of ranked writers" aria-label="The Untamed: top ten percent writer">✓ The Untamed</span>; }

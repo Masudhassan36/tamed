@@ -5,7 +5,7 @@ import { validAnnotation } from '../src/lib/account-client';
 import type { AccountProfile } from '../src/types/account';
 import { assert, id, json, rows, statement, type CommunityEnv, type User } from './community-db';
 import { refreshLink } from './community-auth';
-import { updateRankings, ensureReviewRound } from './roundtable';
+import { updateRankings, ensureReviewRound, distributeNewPiece, assign } from './roundtable';
 
 export async function profile(env: CommunityEnv, user: User) {
  let linkPending = user.linked_at < 0;
@@ -28,10 +28,14 @@ export async function profile(env: CommunityEnv, user: User) {
  const published = works.filter(work => work.slug);
  // Ownership is established by the private backend, never by a claimed public name.
  if (published.length) await statement(db, 'INSERT OR IGNORE INTO article_owners(article_id,user_id) SELECT value,? FROM json_each(?)', user.id, JSON.stringify(published.map(work => work.id))).run();
- const ranked = published.flatMap(work => { const rank = getPublishedSummary(work.id)?.rank; return rank?.rank ? [rank] : []; }).sort((a, b) => a.rank! - b.rank!)[0];
- if (ranked) await statement(db, 'UPDATE writer_rankings SET user_id=? WHERE writer_key=? AND user_id IS NULL AND NOT EXISTS(SELECT 1 FROM writer_rankings WHERE user_id=?)', user.id, ranked.name, user.id).run();
+ const ranked = published.flatMap(work => { const rank = getPublishedSummary(work.id)?.rank; return rank ? [rank] : []; }).sort((a, b) => a.rank! - b.rank!)[0];
+ if (ranked) await db.batch([
+  statement(db,`DELETE FROM writer_rankings WHERE writer_key=? AND user_id=? AND EXISTS(SELECT 1 FROM writer_rankings WHERE writer_key=? AND (user_id IS NULL OR user_id=?))`,'user:'+user.id,user.id,ranked.name,user.id),
+  statement(db,'UPDATE writer_rankings SET user_id=? WHERE writer_key=? AND user_id IS NULL AND NOT EXISTS(SELECT 1 FROM writer_rankings WHERE user_id=?)',user.id,ranked.name,user.id),
+ ]);
  else if (user.registration_id) await statement(db, 'INSERT OR IGNORE INTO writer_rankings(writer_key,name,user_id,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,?,0,0,0,0)', 'user:' + user.id, user.pen_name, user.id).run();
  await updateRankings(db);
+ if (user.registration_id) await assign(db, user);
  const ranking = await statement(db, 'SELECT rank,points,average,untamed FROM writer_rankings WHERE user_id=?', user.id).first<{ rank: number | null; points: number; average: number | null; untamed: number }>();
  const communityWorks = await rows<{ id: string; source: string; title: string; status: string; score: number | null; count: number }>(db, 'SELECT id,submission_id AS source,public_title AS title,status,score,review_count AS count FROM pieces WHERE owner_id=? ORDER BY created_at DESC', user.id);
  const saved = await rows<{ data: string }>(db, 'SELECT data FROM annotations WHERE user_id=? ORDER BY updated_at DESC LIMIT 25', user.id);
@@ -90,12 +94,13 @@ export async function submitForReview(env: CommunityEnv, user: User, data: Recor
  assert(result.success && result.profile.works.some(work => work.id === data.submissionId), 'This submission does not belong to your account.', 403);
  assert(!getPublishedSummary(data.submissionId), 'This piece is already published.', 409);
  const previous = await statement(env.DB!, 'SELECT id FROM pieces WHERE submission_id=? AND owner_id=?', data.submissionId, user.id).first<{ id: string }>();
- if (previous) return json({ saved: true, id: previous.id });
+ if (previous) { await distributeNewPiece(env.DB!, previous.id); return json({ saved: true, id: previous.id }); }
  const issue = { id: await ensureReviewRound(env.DB!) };
  const pieceId = id();
  await env.DB!.batch([
   statement(env.DB!, 'INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,cover_url,language,genre,consent_at,moderation,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', pieceId, issue.id, user.id, data.submissionId, data.title.trim(), data.text.trim(), data.title.trim(), data.text.trim(), data.cover, data.language, data.genre, Date.now(), 'approved', Date.now()),
   statement(env.DB!, 'INSERT INTO audit(id,action,actor,target,created_at) VALUES(?,?,?,?,?)', id(), 'anonymous-preview-consent', user.id, pieceId, Date.now()),
  ]);
+ await distributeNewPiece(env.DB!, pieceId);
  return json({ saved: true, id: pieceId });
 }

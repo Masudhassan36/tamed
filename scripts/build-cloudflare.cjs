@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS build tool loads TypeScript metadata and esbuild. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -19,7 +20,7 @@ const articles = require(path.join(root, 'src/lib/articles.ts')).getPublishedArt
 // This server-only lookup contains ratings/IDs, never unpublished text or contact details.
 const writerCatalog = require(path.join(root, 'src/lib/writer-catalog.ts')).createWriterCatalog();
 const sqlString = value => "'" + value.replace(/'/g, "''") + "'";
-fs.writeFileSync(path.join(generated, 'seed-rankings.sql'), writerCatalog.rankings.map(writer => `INSERT INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points,average) VALUES(${sqlString(writer.key)},${sqlString(writer.name)},${writer.points},${writer.total},${writer.count},${writer.total},${writer.average ?? 'NULL'}) ON CONFLICT(writer_key) DO UPDATE SET legacy_points=excluded.legacy_points,legacy_total=excluded.legacy_total,legacy_count=excluded.legacy_count;`).join('\n'));
+fs.writeFileSync(path.join(generated, 'seed-rankings.sql'), writerCatalog.rankings.map(writer => `INSERT INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points,average) VALUES(${sqlString(writer.key)},${sqlString(writer.name)},${writer.points},${writer.total},${writer.count},0,NULL) ON CONFLICT(writer_key) DO UPDATE SET legacy_points=excluded.legacy_points,legacy_total=excluded.legacy_total,legacy_count=excluded.legacy_count;`).join('\n'));
 require('node:module')._load = originalLoad;
 require.extensions['.ts'] = previousTs;
 const entries = articles.map(({ slug, id }) => [slug, { id }]);

@@ -2,7 +2,9 @@ import { withCookies } from './cookies';
 import { accountAction, library, profile, submitForReview } from './community-account';
 import { currentUser, googleConfig, googleLogin, logout, requireWriter, refreshLink, registrationLogin } from './community-auth';
 import { assert, input, json, Problem, rows, statement, type CommunityEnv } from './community-db';
-import { assignedPiece, assign, authorStats, desk, publicPieces, rate, scoreStatements, updateRankings, ensureReviewRound } from './roundtable';
+import { assignedPiece, assign, authorStats, desk, publicPieces, rate, releaseReadyPieces, updateRankings, ensureReviewRound } from './roundtable';
+import { archiveRatings, rateArchive, topRated } from './archive-ratings';
+import { ensureCommunitySchema } from './community-schema';
 import { social } from './community-social';
 import * as legacyFile from '../src/app/api/account/file/route';
 
@@ -14,12 +16,15 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
  if (!enabled || !env.DB) return json({ error: 'Google accounts and the Roundtable are being set up. Public reading and existing submissions remain available.' }, 503);
  if (!owns && !['/api/account', '/api/account/file', '/api/likes', '/api/comments'].includes(path)) return null;
  try {
+  await ensureCommunitySchema(env.DB);
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
   const data = request.method === 'POST' ? await input(request, path === '/api/community/submit' ? 1100000 : 24000) : undefined;
   if (path === '/api/auth/google') return await (data ? googleLogin(env, data) : googleConfig(env));
   if (path === '/api/auth/registration') { assert(data, 'Method not allowed.', 405); return await registrationLogin(request, env, data); }
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
-  if (path === '/api/community/rankings' && !data) return json({ writers: await rows(env.DB, 'SELECT writer_key AS id,name,rank,average,untamed FROM writer_rankings ORDER BY rank IS NULL,rank,name LIMIT 1000') });
+  if (path === '/api/community/archive-ratings' && !data) return await archiveRatings(env, url);
+  if (path === '/api/community/top-rated' && !data) return await topRated(env.DB);
+  if (path === '/api/community/rankings' && !data) { await releaseReadyPieces(env.DB); await updateRankings(env.DB); return json({ writers: await rows(env.DB, `SELECT writer_key AS id,name,rank,points,average,untamed FROM writer_rankings WHERE legacy_count>0 OR EXISTS(SELECT 1 FROM pieces p WHERE p.owner_id=writer_rankings.user_id AND p.status='accepted') OR average IS NOT NULL ORDER BY rank IS NULL,rank,name LIMIT 1000`) }); }
   if (path === '/api/likes' || path === '/api/comments') {
    let user = await currentUser(env, false);
    if (data && user && Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
@@ -53,6 +58,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
    return json({ rating: vote?.rating ?? null, registered: !!user?.registration_id });
   }
   const user = await requireWriter(env);
+  if (path === '/api/community/rate-archive' && data) return await rateArchive(env, user, data);
   if (path === '/api/community/submit' && data) return await submitForReview(env, user, data);
   if (path === '/api/community/stats' && !data) return await authorStats(env.DB, user, url.searchParams.get('id') || '');
   if (path === '/api/community/desk' && !data) return json(await desk(env.DB, user));
@@ -68,8 +74,8 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
 }
 export async function repairRoundtable(env: CommunityEnv) {
  if (env.COMMUNITY_ENABLED !== 'true' || !env.DB) return;
- const pending = await rows<{ id: string }>(env.DB, "SELECT id FROM pieces WHERE status='pending' AND moderation='approved' AND (SELECT COUNT(*) FROM reviews WHERE piece_id=pieces.id)>=20 LIMIT 5");
- for (const piece of pending) await env.DB.batch(scoreStatements(env.DB, piece.id));
+ await ensureCommunitySchema(env.DB);
+ await releaseReadyPieces(env.DB);
  await updateRankings(env.DB);
  await ensureReviewRound(env.DB);
  await env.DB.batch([statement(env.DB, 'DELETE FROM login_nonces WHERE expires<?', Date.now()), statement(env.DB, 'DELETE FROM sessions WHERE expires<?', Date.now())]);

@@ -6,6 +6,7 @@ import TenCard from "@/components/TenCard";
 import SectionTitle from "@/components/SectionTitle";
 import LiveDate from "@/components/LiveDate";
 import HomeJournal from "@/components/HomeJournal";
+import TopRated from '@/components/TopRated';
 import RoundtableCollection from '@/components/RoundtableCollection';
 import { getAlwaysRecommendedArticles, getFeaturedArticles, getFieldTitle, getLatestIssue, getPublishedArticles, toArticleCardData } from "@/lib/articles";
 import { theTen } from "@/lib/content";
@@ -21,11 +22,7 @@ export default function Home() {
   const publishedArticles = getPublishedArticles();
   const latestIssue = getLatestIssue();
   const latestArticles = publishedArticles.filter((article) => article.issue === latestIssue).sort(newestFirst);
-  const lead = latestArticles.find((article) => article.editorialRating === "5+")
-    ?? latestArticles.find((article) => article.editorialRating === "5")
-    ?? latestArticles[0];
-  const topRated = publishedArticles.filter((article) => article.editorialRating === "5").sort(newestFirst);
-  const honors = publishedArticles.filter((article) => article.editorialRating === "5+" && article.issue === latestIssue);
+  const lead = latestArticles[0];
   const featuredArticles = getFeaturedArticles();
   const alwaysRecommended = getAlwaysRecommendedArticles();
 
@@ -57,7 +54,7 @@ export default function Home() {
             <p className="eyebrow">From Issue {latestIssue} · {getFieldTitle(lead.field)}</p>
             <h2 id="issue-lead-title"><Link href={`/article/${lead.slug}`} prefetch={false}>{lead.title}</Link></h2>
             {lead.author && <p className="issue-lead-byline">By {lead.author}</p>}
-            <RatingBadge rating={lead.editorialRating} />
+            <RatingBadge slug={lead.slug} />
             <Link className="text-link" href={`/article/${lead.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
           </div>
         </section>
@@ -65,14 +62,7 @@ export default function Home() {
 
       <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
 
-      {topRated.length > 0 && (
-        <section className="editorial-section page-width top-rated-section" aria-label="Top Rated">
-          <SectionTitle title="Top Rated" />
-          <div className="article-grid top-rated-grid">
-            {topRated.map((article) => <ArticleCard key={article.slug} article={toArticleCardData(article)} compact />)}
-          </div>
-        </section>
-      )}
+      <div className="page-width"><TopRated compact /></div>
 
       {alwaysRecommended.length > 0 && (
         <section className="editorial-section page-width always-read-section" aria-labelledby="always-read-heading">
@@ -98,25 +88,6 @@ export default function Home() {
           </div>
           <Link className="text-link ten-index-link" href="/the-ten">Explore The Ten <span aria-hidden="true">↗</span></Link>
         </div>
-      </section>
-
-      <section className="honors-section page-width">
-        <SectionTitle eyebrow="04 / Editors' selection" title="TAMED Honors" description="Pieces recognized by the editors for exceptional craft, originality, and impact." number="04" />
-        {honors.length > 0 ? (
-          <div className="honors-list">
-            {honors.map((article, index) => (
-              <article className="honor-entry" key={article.slug}>
-                <span className="honor-index">{String(index + 1).padStart(2, "0")}</span>
-                <div className="honor-copy">
-                  <p className="article-category">{getFieldTitle(article.field)}</p>
-                  <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
-                  {article.author && <p>by {article.author}</p>}
-                </div>
-                <RatingBadge rating={article.editorialRating} />
-              </article>
-            ))}
-          </div>
-        ) : <p className="empty-archive">No works have been assigned an Editorial Rating of 5+ yet.</p>}
       </section>
 
       <section className="manifesto-section" id="manifesto">

@@ -6,6 +6,7 @@ import ArticleBody from "@/components/ArticleBody";
 import ImmersiveReader from "@/components/ImmersiveReader";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleComments from "@/components/ArticleComments";
+import ArchiveRating from '@/components/ArchiveRating';
 import ArticleLike from "@/components/ArticleLike";
 import RatingBadge from "@/components/RatingBadge";
 import SectionTitle from "@/components/SectionTitle";
@@ -63,7 +64,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             {article.author && <span>By {article.author}</span>}
             {article.publishedAt && <time dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
             <span>Issue {article.issue}</span>
-            <RatingBadge rating={article.editorialRating} />
+            <RatingBadge slug={article.slug} />
           </div>
         </header>
         <figure className="article-cover image-frame">
@@ -85,6 +86,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       </article>
       </ImmersiveReader>
       <div id="reader-discussion" />
+      <ArchiveRating key={article.slug} slug={article.slug} />
       <ArticleLike key={`like-${article.slug}`} slug={article.slug} />
       <ArticleComments key={`comments-${article.slug}`} slug={article.slug} />
       <section className="related-section">

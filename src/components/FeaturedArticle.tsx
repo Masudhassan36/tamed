@@ -20,7 +20,7 @@ export default function FeaturedArticle({ article }: FeaturedArticleProps) {
         <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
         <div className="feature-meta">
           {article.author && <span>By {article.author}</span>}
-          <RatingBadge rating={article.editorialRating} />
+          <RatingBadge slug={article.slug} />
         </div>
         <Link className="text-link" href={`/article/${article.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
       </div>

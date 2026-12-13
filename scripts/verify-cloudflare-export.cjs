@@ -18,6 +18,8 @@ for (const article of articles) {
   assert(html.includes('Book mode'), `Mode switch missing from ${article.slug}`);
   assert(html.includes('reader-discussion'), `Discussion destination missing from ${article.slug}`);
   const navigation = html.match(/<nav class="primary-nav"[\s\S]*?<\/nav>/)?.[0];
+  assert(navigation && !navigation.includes('>5+<'), `Retired plus-rating navigation remains in ${article.slug}`);
+  assert(!html.includes('Editorial Rating:'), `Retired editorial rating remains in ${article.slug}`);
   assert(navigation && !navigation.includes('>Submit<'), `Retired Submit navbar item still present in ${article.slug}`);
 }
 const walk = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(directory, entry.name)) : [path.join(directory, entry.name)]);
@@ -31,6 +33,7 @@ for (const file of publicFiles) {
 const exportedFiles = walk('out');
 const browserScripts = exportedFiles.filter(file => file.endsWith('.js'));
 assert(browserScripts.reduce((bytes, file) => bytes + fs.statSync(file).size, 0) < 3_000_000, 'Manuscript archive may have entered browser JavaScript');
+assert(fs.existsSync('out/top-rated.html'), 'Community top-rated page missing');
 assert(fs.existsSync('out/account.html') && fs.existsSync('out/login.html'), 'Writer account pages missing');
 assert(fs.readFileSync('out/login.html', 'utf8').includes('Continue with Google'), 'Google account sign-in missing');
 assert(fs.readFileSync('out/login.html', 'utf8').includes('Email used to register'), 'Registration ID and email sign-in missing');

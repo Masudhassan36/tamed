@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useCommunityRatings } from '@/lib/community-ratings';
 import ArticleCard from "@/components/ArticleCard";
 import type { ArticleCardData } from "@/lib/articles";
 
@@ -10,14 +11,15 @@ export default function ArticleCollection({ articles, emptyMessage = "No works m
   const [sort, setSort] = useState<"top" | "latest">("top");
   const [issue, setIssue] = useState("all");
   const issues = Array.from(new Set(articles.map((article) => article.issue))).sort((a, b) => b - a);
-  const ratingRank = (rating: ArticleCardData["editorialRating"]) => rating ? { "5+": 8, "5": 7, "4+": 6, "4": 5, "3+": 4, "3": 3, "2+": 2, "2": 1 }[rating] : 0;
+  const {ratings}=useCommunityRatings();
   const visible = useMemo(() => {
+    const score=(slug:string)=>ratings.find(piece=>piece.slug===slug)?.points??-1;
     return articles
       .filter((article) => issue === "all" || article.issue === Number(issue))
       .sort((a, b) => sort === "latest"
         ? String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? ""))
-        : ratingRank(b.editorialRating) - ratingRank(a.editorialRating) || String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? "")));
-  }, [articles, issue, sort]);
+        : score(b.slug) - score(a.slug) || String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? "")));
+  }, [articles, issue, sort, ratings]);
 
   return (
     <div className="article-collection">

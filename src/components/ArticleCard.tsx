@@ -26,7 +26,7 @@ export default function ArticleCard({ article, compact = false }: ArticleCardPro
           {article.publishedAt && <time className="article-date" dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
           <p className="article-issue">Issue {article.issue}</p>
         </div>
-        <RatingBadge rating={article.editorialRating} />
+        <RatingBadge slug={article.slug} />
       </div>
     </article>
   );

@@ -46,7 +46,7 @@ export async function currentUser(env: CommunityEnv, required = true): Promise<U
 }
 export async function requireWriter(env: CommunityEnv): Promise<User> {
  const user = await currentUser(env); const linked = await refreshLink(env, user!);
- assert(linked.registration_id, 'Register with BCWO using this Google email to submit and review.', 403); return linked;
+ assert(linked.registration_id, 'Sign in with an active Season 1 or Season 2 BCWO registration to submit and review.', 403); return linked;
 }
 export async function googleConfig(env: CommunityEnv) {
  assert(env.GOOGLE_CLIENT_ID, 'Google sign-in is being set up.', 503);

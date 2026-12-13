@@ -1,0 +1,15 @@
+import type { Database } from './community-db';
+const ready = new WeakMap<Database, Promise<void>>();
+/** Additive and retryable: existing production tables, originals and votes are retained. */
+export function ensureCommunitySchema(db: Database) {
+ let pending = ready.get(db);
+ if (!pending) {
+  pending = db.batch([
+   db.prepare(`CREATE TABLE IF NOT EXISTS archive_ratings(article_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),writer_key TEXT,slug TEXT NOT NULL,title TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),weight INTEGER NOT NULL CHECK(weight IN(1,2)),created_at INTEGER NOT NULL,PRIMARY KEY(article_id,user_id))`),
+   db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
+   db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),
+  ]).then(() => undefined).catch(error => { ready.delete(db); throw error; });
+  ready.set(db, pending);
+ }
+ return pending;
+}

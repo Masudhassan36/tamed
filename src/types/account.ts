@@ -9,7 +9,7 @@ export type WriterRank = { name: string; rank: number | null; points: number; av
 export type WriterActivity = { id: string; articleId: string; type: 'like' | 'comment' | 'publication'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
 export type AccountProfile = {
   registered?: boolean; penName?: string; penChangedAt?: number; untamed?: boolean; linkPending?: boolean;
-  communityRank?: { rank: number | null; average: number | null; untamed: number } | null;
+  communityRank?: { rank: number | null; points: number; average: number | null; untamed: number } | null;
   communityWorks?: { id: string; source: string; title: string; status: string; score: number | null; count: number }[];
   comments?: { id: string; articleId: string; text: string; createdAt: string; href: string }[];
   name: string; registrationId: string; email: string; works: OwnedWork[];
