@@ -8,11 +8,17 @@ import { refreshLink } from './community-auth';
 import { updateRankings, ensureReviewRound } from './roundtable';
 
 export async function profile(env: CommunityEnv, user: User) {
- if (Date.now() - user.linked_at > 15 * 60000) user = await refreshLink(env, user);
+ let linkPending = user.linked_at < 0;
+ if (Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
+  try { user = await refreshLink(env, user); linkPending = user.linked_at < 0; }
+  catch { linkPending = true; await statement(env.DB!, 'UPDATE users SET linked_at=? WHERE id=?', -Date.now(), user.id).run(); }
+ }
  let legacy: AccountProfile = { name: user.real_name, email: user.email, registrationId: user.registration_id || '', works: [], annotations: [], ranks: [], activity: [], likes: [], lastRead: '' };
  if (user.registration_id && user.legacy_token) {
+  try {
   const result = await callSubmissionScript(env.GOOGLE_SCRIPT_URL!, { action: 'accountProfile', token: user.legacy_token }, 25000) as unknown as { success: boolean; profile: AccountProfile };
   assert(result.success && result.profile, 'Your writing desk is temporarily unavailable.', 503); legacy = result.profile;
+  } catch { linkPending = true; }
  }
  const db = env.DB!;
  const works = legacy.works.map(work => {
@@ -40,7 +46,7 @@ export async function profile(env: CommunityEnv, user: User) {
  const likes = (legacy.likes || []).flatMap(item => { const piece = getPublishedSummary(item.articleId); return piece ? [{ ...item, title: piece.title, slug: piece.slug }] : []; });
  const extraLikes = await rows<{ articleId: string; count: number }>(db, 'SELECT l.article_id AS articleId,COUNT(*) AS count FROM likes l JOIN article_owners o ON o.article_id=l.article_id WHERE o.user_id=? GROUP BY l.article_id', user.id);
  for (const item of extraLikes) { const existing = likes.find(like => like.articleId === item.articleId); if (existing) existing.count += item.count; else { const piece = getPublishedSummary(item.articleId); likes.push({ ...item, title: piece?.title || communityWorks.find(work => work.id === item.articleId)?.title || 'Your writing', slug: piece?.slug || '' }); } }
- return json({ ...legacy, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
+ return json({ ...legacy, linkPending, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
 }
 export async function library(env: CommunityEnv, user: User, query: URLSearchParams) {
  const slug = query.get('article'), offset = Number(query.get('offset') || 0);

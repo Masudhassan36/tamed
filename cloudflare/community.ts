@@ -1,6 +1,6 @@
 import { withCookies } from './cookies';
 import { accountAction, library, profile, submitForReview } from './community-account';
-import { currentUser, googleConfig, googleLogin, logout, requireWriter, refreshLink } from './community-auth';
+import { currentUser, googleConfig, googleLogin, logout, requireWriter, refreshLink, registrationLogin } from './community-auth';
 import { assert, input, json, Problem, rows, statement, type CommunityEnv } from './community-db';
 import { assignedPiece, assign, authorStats, desk, publicPieces, rate, scoreStatements, updateRankings, ensureReviewRound } from './roundtable';
 import { social } from './community-social';
@@ -8,7 +8,7 @@ import * as legacyFile from '../src/app/api/account/file/route';
 
 export async function community(request: Request, env: CommunityEnv): Promise<Response | null> {
  const url = new URL(request.url), path = url.pathname.replace(/\/$/, '');
- const owns = path.startsWith('/api/community') || path === '/api/auth/google';
+ const owns = path.startsWith('/api/community') || ['/api/auth/google', '/api/auth/registration'].includes(path);
  const enabled = env.COMMUNITY_ENABLED === 'true';
  if (!enabled && !owns) return null;
  if (!enabled || !env.DB) return json({ error: 'Google accounts and the Roundtable are being set up. Public reading and existing submissions remain available.' }, 503);
@@ -17,16 +17,26 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
   const data = request.method === 'POST' ? await input(request, path === '/api/community/submit' ? 1100000 : 24000) : undefined;
   if (path === '/api/auth/google') return await (data ? googleLogin(env, data) : googleConfig(env));
+  if (path === '/api/auth/registration') { assert(data, 'Method not allowed.', 405); return await registrationLogin(request, env, data); }
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
   if (path === '/api/community/rankings' && !data) return json({ writers: await rows(env.DB, 'SELECT writer_key AS id,name,rank,average,untamed FROM writer_rankings ORDER BY rank IS NULL,rank,name LIMIT 1000') });
   if (path === '/api/likes' || path === '/api/comments') {
    let user = await currentUser(env, false);
-   if (data && user && Date.now() - user.linked_at > 15 * 60000) user = await refreshLink(env, user);
+   if (data && user && Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
+    try { user = await refreshLink(env, user); }
+    catch { await statement(env.DB, 'UPDATE users SET linked_at=? WHERE id=?', -Date.now(), user.id).run(); }
+   }
    return await social(env, user, path.endsWith('likes') ? 'likes' : 'comments', String(data?.article ?? url.searchParams.get('article') ?? ''), data);
   }
   if (path === '/api/account') {
    if (data?.action === 'logout') return await logout(env);
    const user = (await currentUser(env))!;
+   if (data?.action === 'linkRegistration') {
+    assert(data.registrationId == null || (typeof data.registrationId === 'string' && data.registrationId.trim().length <= 120), 'Enter your registration ID.');
+    const requested = typeof data.registrationId === 'string' ? data.registrationId.trim() : '';
+    const linked = await refreshLink(env, user, requested || user.registration_id, !!requested);
+    return await profile(env, linked);
+   }
    if (data) return await accountAction(env, user, data);
    if (url.searchParams.has('article') || url.searchParams.has('library')) return await library(env, user, url.searchParams);
    if (url.searchParams.has('activity')) return json({ activity: [], nextCursor: null });

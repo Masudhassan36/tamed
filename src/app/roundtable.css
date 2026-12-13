@@ -26,5 +26,9 @@
 .distribution-track > span { display:block; height:100%; background:#bac85d; border-radius:3px; }
 .rating-distribution blockquote,.writer-review-comment { padding:1rem; border-left:3px solid #b7c85a; margin:1rem 0; }
 .writer-tabs { flex-wrap:wrap; }
+.registration-login-form { display:grid; gap:1rem; max-width:34rem; margin-block:1.5rem; }
+.registration-login-form label { display:grid; gap:.5rem; }
+.registration-login-form input { width:100%; padding:.8rem; border:1px solid #aaa99b; background:transparent; color:inherit; border-radius:3px; }
+.login-divider { font-size:.85rem; margin-block:1.5rem; opacity:.75; }
 .writer-work .rating-distribution { flex-basis:100%; }
 @media(max-width:600px) { .community-piece-meta { flex-direction:column; } .rating-options span { width:2.4rem;height:2.4rem; } .roundtable-reading { padding-inline:.7rem; } }

@@ -92,11 +92,15 @@ function tamedAccountResponse(data) {
 
 /** Called only by the Worker after Google signature/audience/nonce verification. */
 function tamedGoogleBridge(data) {
-  const secret = PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET');
-  if (!secret || typeof data.email !== 'string' || data.email.length > 254 || !Number.isSafeInteger(data.timestamp) || Math.abs(Date.now() - data.timestamp) > 60000 || !/^[a-f0-9-]{36}$/.test(data.nonce || '') || !/^[a-f0-9]{64}$/.test(data.signature || '')) return tamedAccountJson({ success: false });
-  const expected = Array.from(Utilities.computeHmacSha256Signature(JSON.stringify([data.email, data.timestamp, data.nonce]), secret), value => ((value + 256) % 256).toString(16).padStart(2, '0')).join('');
+  const secret = String(PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET') || '').trim();
+  if (!secret) return tamedAccountJson({ success: false, code: 'ACCOUNT_BRIDGE_CONFIG' });
+  if (typeof data.email !== 'string' || data.email.length > 254 || !Number.isSafeInteger(data.timestamp) || Math.abs(Date.now() - data.timestamp) > 60000 || !/^[a-f0-9-]{36}$/.test(data.nonce || '') || !/^[a-f0-9]{64}$/.test(data.signature || '')) return tamedAccountJson({ success: false, code: 'ACCOUNT_BRIDGE_REQUEST' });
+  const requestedId = typeof data.registrationId === 'string' ? normalize(data.registrationId) : '';
+  if (requestedId.length > 120) return tamedAccountJson({ success: false, code: 'ACCOUNT_BRIDGE_REQUEST' });
+  const assertion = data.bridgeVersion === 2 ? [data.email, data.timestamp, data.nonce, requestedId] : [data.email, data.timestamp, data.nonce];
+  const expected = Array.from(Utilities.computeHmacSha256Signature(JSON.stringify(assertion), secret), value => ((value + 256) % 256).toString(16).padStart(2, '0')).join('');
   let difference = 0; for (let i = 0; i < 64; i++) difference |= expected.charCodeAt(i) ^ data.signature.charCodeAt(i);
-  if (difference) return tamedAccountJson({ success: false });
+  if (difference) return tamedAccountJson({ success: false, code: 'ACCOUNT_BRIDGE_SIGNATURE' });
   const cache = CacheService.getScriptCache(), key = 'google-bridge:' + data.nonce;
   if (cache.get(key)) return tamedAccountJson({ success: false });
   cache.put(key, 'used', 120);
@@ -104,10 +108,10 @@ function tamedGoogleBridge(data) {
   const sheet = spreadsheet.getSheetByName(CONFIG.AUTHORIZED_SHEET);
   if (!sheet) throw new Error('Writer register unavailable');
   const records = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 6).getDisplayValues() : [];
-  const matches = records.filter(row => normalize(row[4]) === normalize(data.email) && (!normalize(row[5]) || normalize(row[5]) === 'active'));
+  const matches = records.filter(row => normalize(row[4]) === normalize(data.email) && (!normalize(row[5]) || normalize(row[5]) === 'active') && (!requestedId || normalize(row[0]) === requestedId));
   if (!matches.length) return tamedAccountJson({ success: true, registered: false });
-  // Multiple distinct registrations sharing a mailbox need editorial resolution.
-  if (new Set(matches.map(row => normalize(row[0]))).size !== 1) return tamedAccountJson({ success: false, code: 'ACCOUNT_AMBIGUOUS' });
+  // A verified Google reader can select an exact registration when seasons share an email.
+  if (new Set(matches.map(row => normalize(row[0]))).size !== 1) return tamedAccountJson({ success: true, registered: false, requiresRegistrationId: true });
   const writer = matches[0], email = normalize(data.email), registrationId = String(writer[0]);
   let token = data.legacyToken, session = tamedAccountSession(token);
   if (!session || normalize(session.id) !== normalize(registrationId) || normalize(session.email) !== email) {

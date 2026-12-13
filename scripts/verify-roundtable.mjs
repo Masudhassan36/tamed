@@ -23,15 +23,21 @@ const { publicKey, privateKey } = await generateKeyPair('RS256');
 const key = await exportJWK(publicKey); key.kid = 'fixture-key'; key.alg = 'RS256';
 let bridgeCalls = 0;
 let uploadBackend;
+let bridgeFailure = false;
+let legacyBridge = false;
+const extraRegistrations = new Map([['id-first@gmail.com', { registration_id: 'ID-FIRST', real_name: 'ID First Writer', legacy_token: 'id-first-legacy-token' }]]);
 globalThis.fetch = async (url, options) => {
  if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [key] });
  assert.equal(String(url), env.GOOGLE_SCRIPT_URL, 'Tests cannot contact real services');
  const data = JSON.parse(options.body);
  if (data.action === 'accountGoogleBridge') {
   bridgeCalls++;
-  assert.equal(data.signature, crypto.createHmac('sha256', env.TAMED_BRIDGE_SECRET).update(JSON.stringify([data.email, data.timestamp, data.nonce])).digest('hex'));
-  const user = database.prepare('SELECT * FROM users WHERE email=?').get(data.email);
-  return Response.json({ success: true, accountProtocol: 1, registered: !!user?.registration_id, registrationId: user?.registration_id, name: user?.real_name, token: user?.legacy_token });
+  assert.equal(data.signature, crypto.createHmac('sha256', env.TAMED_BRIDGE_SECRET).update(JSON.stringify(data.bridgeVersion === 2 ? [data.email, data.timestamp, data.nonce, data.registrationId || ''] : [data.email, data.timestamp, data.nonce])).digest('hex'));
+  if (bridgeFailure) return Response.json({ success: false, code: 'INVALID_REQUEST' });
+  if (legacyBridge && data.bridgeVersion === 2) return Response.json({ success: false, accountProtocol: 1 });
+  const user = extraRegistrations.get(data.email) || database.prepare('SELECT * FROM users WHERE email=?').get(data.email);
+  const registered = !!user?.registration_id && (legacyBridge || !data.registrationId || user.registration_id.toLowerCase() === data.registrationId.toLowerCase());
+  return Response.json({ success: true, accountProtocol: 1, registered, ...(registered ? { registrationId: user.registration_id, name: user.real_name, token: user.legacy_token } : {}) });
  }
  if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: [{ id: 'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
  if (data.action === 'accountLibrary') return Response.json({ success: true, annotations: [], nextCursor: null });
@@ -159,6 +165,44 @@ const writerConfig = await request('/api/auth/google');
 const writerLogin = await request('/api/auth/google', { credential: await credential(writerConfig.body.nonce, { subject: 'sub-0', claims: { email: author.email } }) }, cookieOf(writerConfig.response, '__Host-tamed-google-nonce'));
 assert.equal(writerLogin.response.status, 200);
 assert.equal((await request('/api/account', null, cookieOf(writerLogin.response, '__Host-tamed-reader'))).body.registered, true, 'Verified Google email must automatically match BCWO eligibility');
+// ID + registration email: exact active matching, no codes, shared identity with Google.
+const idLogin = await request('/api/auth/registration', { registrationId: 'bcwo-0', email: author.email.toUpperCase() });
+assert.equal(idLogin.response.status, 200, JSON.stringify(idLogin.body));
+assert.equal((await request('/api/account', null, cookieOf(idLogin.response, '__Host-tamed-reader'))).body.registered, true);
+assert.equal((await request('/api/auth/registration', { registrationId: 'wrong-id', email: author.email })).response.status, 401);
+assert.equal((await request('/api/auth/registration', { registrationId: 'BCWO-0', email: 'someone-else@gmail.com' })).response.status, 401);
+assert.equal((await request('/api/auth/registration', { registrationId: 'BCWO-0', email: author.email }, '', 'https://attacker.test')).response.status, 403);
+const idFirst = await request('/api/auth/registration', { registrationId: 'ID-FIRST', email: 'id-first@gmail.com' });
+assert.equal(idFirst.response.status, 200, JSON.stringify(idFirst.body));
+const idFirstUser = get('SELECT id FROM users WHERE email=?', 'id-first@gmail.com').id;
+const idFirstNonce = await request('/api/auth/google');
+assert.equal((await request('/api/auth/google', { credential: await credential(idFirstNonce.body.nonce, { subject: 'verified-id-first-google', claims: { email: 'id-first@gmail.com' } }) }, cookieOf(idFirstNonce.response, '__Host-tamed-google-nonce'))).response.status, 200);
+assert.equal(get('SELECT id FROM users WHERE email=?', 'id-first@gmail.com').id, idFirstUser, 'Google and ID login must share the same user/library');
+assert.equal(get('SELECT google_sub FROM users WHERE id=?', idFirstUser).google_sub, 'verified-id-first-google');
+const googleFirstId = get('SELECT id FROM users WHERE email=?', 'google-reader@gmail.com').id;
+extraRegistrations.set('google-reader@gmail.com', { registration_id: 'GOOGLE-FIRST-REG', real_name: 'Google First Writer', legacy_token: 'google-first-legacy' });
+const googleFirstIdLogin = await request('/api/auth/registration', { registrationId: 'GOOGLE-FIRST-REG', email: 'google-reader@gmail.com' });
+assert.equal(googleFirstIdLogin.response.status, 200);
+assert.equal(get('SELECT id FROM users WHERE email=?', 'google-reader@gmail.com').id, googleFirstId);
+assert.equal(get('SELECT google_sub FROM users WHERE id=?', googleFirstId).google_sub, 'google-reader-subject', 'ID access cannot replace a verified Google subject');
+legacyBridge = true;
+assert.equal((await request('/api/auth/registration', { registrationId: 'BCWO-0', email: author.email })).response.status, 200, 'Existing account backend remains compatible');
+assert.equal((await request('/api/auth/registration', { registrationId: 'wrong-id', email: author.email })).response.status, 401, 'Legacy email-only bridge cannot ignore a mismatching ID');
+legacyBridge = false;
+for (let attempt = 0; attempt < 6; attempt++) assert.equal((await request('/api/auth/registration', { registrationId: 'missing-limited-id', email: 'limited-attempt@gmail.com' })).response.status, 401);
+assert.equal((await request('/api/auth/registration', { registrationId: 'missing-limited-id', email: 'limited-attempt@gmail.com' })).response.status, 429);
+bridgeFailure = true;
+assert.equal((await request('/api/auth/registration', { registrationId: 'BCWO-0', email: author.email })).response.status, 503, 'ID login cannot succeed during registration outage');
+const offlineConfig = await request('/api/auth/google');
+const offlineLogin = await request('/api/auth/google', { credential: await credential(offlineConfig.body.nonce, { subject: 'offline-reader', claims: { email: 'offline-reader@gmail.com' } }) }, cookieOf(offlineConfig.response, '__Host-tamed-google-nonce'));
+assert.equal(offlineLogin.response.status, 200); assert.equal(offlineLogin.body.linkPending, true);
+const offlineCookie = cookieOf(offlineLogin.response, '__Host-tamed-reader');
+const offlineProfile = await request('/api/account', null, offlineCookie);
+assert.equal(offlineProfile.response.status, 200); assert.equal(offlineProfile.body.registered, false); assert.equal(offlineProfile.body.linkPending, true);
+assert.equal((await request('/api/comments', { article: 'first-piece', text: 'A Google reader can still respond during a registration outage.' }, offlineCookie)).response.status, 201);
+assert.equal((await request('/api/likes', { article: 'first-piece', liked: true }, offlineCookie)).response.status, 200);
+assert.equal((await request('/api/community/desk', null, offlineCookie)).response.status, 503, 'Reader fallback must not grant private review access');
+bridgeFailure = false;
 
 // Authenticated Google session -> unchanged upload route -> actual Apps Script.
 uploadBackend = createBackend({ accounts: true });
@@ -187,6 +231,14 @@ const linked = backend.post(assertion); assert.equal(linked.registered, true); a
 assert.equal(backend.post(assertion).success, false, 'Bridge assertions must be single-use');
 assert.equal(backend.sent.length, 0, 'Google sign-in must send no email');
 assert.equal(backend.post({ action: 'accountStart', registrationId: backend.credentials.bcwoId, email: assertion.email }).success, false, 'Obsolete email-code login must be disabled once Google bridge is configured');
+const anotherRegistration = [...backend.writers.rows[1]]; anotherRegistration[0] = 'BCWO-SECOND'; backend.writers.rows.push(anotherRegistration);
+function bridgeAssertion(registrationId = '') {
+ const data = { action: 'accountGoogleBridge', bridgeVersion: 2, email: assertion.email, timestamp: Date.now(), nonce: crypto.randomUUID(), registrationId };
+ data.signature = crypto.createHmac('sha256', env.TAMED_BRIDGE_SECRET).update(JSON.stringify([data.email, data.timestamp, data.nonce, registrationId.toLowerCase()])).digest('hex'); return data;
+}
+assert.equal(backend.post(bridgeAssertion()).requiresRegistrationId, true, 'Shared registration emails should open a reader account and request an exact ID');
+assert.equal(backend.post(bridgeAssertion('bcwo-second')).registrationId, 'BCWO-SECOND');
+const boundId = bridgeAssertion('bcwo-second'); assert.equal(backend.post({ ...boundId, registrationId: backend.credentials.bcwoId }).success, false, 'Version-two signatures bind the registration ID');
 assert(bridgeCalls > 0);
 execute("UPDATE pieces SET moderation='held' WHERE id='first-piece'");
 await worker.scheduled({}, env);
