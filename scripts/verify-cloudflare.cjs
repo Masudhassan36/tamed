@@ -7,6 +7,8 @@ for (const streaming of ['0', '1']) {
   if (result.status !== 0) { process.exitCode = result.status ?? 1; break; }
 }
 if (!process.exitCode) {
+  const backend = spawnSync(process.execPath, ['scripts/verify-submission-e2e.cjs'], { stdio: 'inherit' });
+  if (backend.status !== 0) { process.exitCode = backend.status ?? 1; return; }
   const client = spawnSync(process.execPath, ['scripts/verify-upload-client.cjs'], { stdio: 'inherit' });
   process.exitCode = client.status ?? 1;
 }

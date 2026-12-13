@@ -1,5 +1,19 @@
 # Cloudflare migration
 
+## Reader integration — 13 December 2026
+
+The current main reader release is merged into this branch. All 277 published works, Issues 8 and 9, manuscript illustrations, and the existing static homepage remain present. Reader mode, settings, bookmarks and confirmed section links ship as static HTML and client JavaScript; they do not add the Next runtime to the API Worker.
+
+The integration retains the committed JSON upload protocol. The unfinished local raw `tamed-part-v1` experiment is not included. No Google Apps Script deployment is changed by this release.
+
+`npm run build:cloudflare` now checks client -> compiled Worker -> actual repository Apps Script using in-memory Google services. Small and 20 MB uploads pass on both transports, with exact manuscript/cover bytes, incomplete-upload rejection, retry-safe completion, one submission row and one writer-count increment. Export checks require every published article to contain the reader and every public asset to remain byte-identical.
+
+The existing preview's live registry and upload connection were checked using nonexistent identities/sessions. Both a 64-byte and 3 MB upload reached Apps Script and returned the expected session-expired response. This creates no live record and does **not** verify a successful authenticated write or prove the free CPU budget at peak load.
+
+After the Git push, keep the dashboard on `codex/cloudflare-migration`, `npm run build:cloudflare`, and `npx wrangler deploy`. Wait for the new integration commit to show Ready, then open the workers.dev preview. Before custom-domain cutover, make one controlled submission with an authorized test writer and verify its manuscript, cover, row and writer count in Google Drive/Sheets. Check Metrics for CPU-limit errors, especially during a maximum-size submission. Existing Vercel service and production DNS remain available for rollback.
+
+No browser/dashboard automation is required. Run `node scripts/verify-live-submission.cjs https://tamed.bcwoinfo.workers.dev` for the safe backend-connectivity probe. It does not perform a real submission.
+
 Status: preview deployed at https://tamed.bcwoinfo.workers.dev, version `65e1f2ed-9ae3-4baa-b100-7801e203694a`, from commit `7573809`. Production remains on Vercel. **Do not switch DNS on the Workers Free plan: measured CPU exceeds its 10 ms allowance.**
 
 ## Preview verification (12 December 2026, Bangladesh time)

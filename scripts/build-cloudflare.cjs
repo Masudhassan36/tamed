@@ -54,5 +54,7 @@ async function bundle() {
     });
     if (build.status !== 0) throw new Error('Static journal build failed');
   } finally { fs.renameSync(parked, api); }
+  const exported = spawnSync(process.execPath, ['scripts/verify-cloudflare-export.cjs'], { cwd: root, stdio: 'inherit' });
+  if (exported.status !== 0) throw new Error('Static export integrity checks failed');
 }
 bundle().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,32 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS build verification with a TypeScript loader. */
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const assert = require('node:assert/strict');
+const ts = require('typescript');
+require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+}).outputText, filename);
+const { getPublishedArticles } = require('../src/lib/articles.ts');
+const articles = getPublishedArticles();
+for (const article of articles) {
+  const html = fs.readFileSync(path.join('out/article', `${article.slug}.html`), 'utf8');
+  assert(html.includes('immersive-reader'), `Reader missing from ${article.slug}`);
+  assert(html.includes('Book mode'), `Mode switch missing from ${article.slug}`);
+  assert(html.includes('reader-discussion'), `Discussion destination missing from ${article.slug}`);
+}
+const walk = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(directory, entry.name)) : [path.join(directory, entry.name)]);
+const hash = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const publicFiles = walk('public');
+for (const file of publicFiles) {
+  const exported = path.join('out', path.relative('public', file));
+  assert(fs.existsSync(exported), `Public asset missing: ${file}`);
+  assert.equal(hash(exported), hash(file), `Public asset changed: ${file}`);
+}
+const exportedFiles = walk('out');
+assert(exportedFiles.length <= 20_000, 'Static export exceeds the free asset count');
+assert(exportedFiles.every(file => fs.statSync(file).size <= 25 * 1024 * 1024), 'An asset exceeds the free per-file size limit');
+const sectioned = fs.readFileSync('out/article/when-everyone-can-create-who-is-still-original-tmd-20261115-173345-4106.html', 'utf8');
+assert(sectioned.includes('id="our-own-voice"'), 'Confirmed section links did not survive static export');
+assert(fs.readFileSync('out/submit.html', 'utf8').includes('Submit'), 'Submission page missing');
+console.log(`PASS: all ${articles.length} published articles contain the reader; ${publicFiles.length} public assets preserved byte-for-byte; ${exportedFiles.length} exported files fit free static-asset limits; section anchors and submission page retained.`);
