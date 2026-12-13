@@ -5,6 +5,8 @@ export function ensureCommunitySchema(db: Database) {
  let pending = ready.get(db);
  if (!pending) {
   pending = db.batch([
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_links(user_id TEXT PRIMARY KEY REFERENCES users(id),registration_id TEXT NOT NULL UNIQUE,legacy_token TEXT NOT NULL,active INTEGER NOT NULL CHECK(active IN (0,1)),linked_at INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS ballot_roles(kind TEXT NOT NULL CHECK(kind IN ('piece','archive')),article_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),editor INTEGER NOT NULL CHECK(editor IN (0,1)),PRIMARY KEY(kind,article_id,user_id))`),
    db.prepare(`CREATE TABLE IF NOT EXISTS archive_ratings(article_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),writer_key TEXT,slug TEXT NOT NULL,title TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),weight INTEGER NOT NULL CHECK(weight IN(1,2)),created_at INTEGER NOT NULL,PRIMARY KEY(article_id,user_id))`),
    db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
    db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),

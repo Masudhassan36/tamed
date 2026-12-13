@@ -68,7 +68,7 @@ export default function ArticleComments({ slug }: { slug: string }) {
       {comments?.length ? (
         <ul className="article-comment-list">
           {comments.map((comment) => <li key={comment.id}>
-            <strong>{comment.firstName}</strong>{!!comment.untamed && <UntamedBadge />}{" "}
+            <strong>{comment.firstName}</strong>{comment.editor?<UntamedBadge editor />:comment.untamed?<UntamedBadge />:null}{" "}
             <time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}</time>
             <p>{comment.text}</p>
           </li>)}

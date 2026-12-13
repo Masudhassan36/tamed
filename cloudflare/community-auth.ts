@@ -1,3 +1,4 @@
+import { isEditorId } from '../src/lib/editor-role';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { cookies } from './cookies';
 import { callSubmissionScript } from '../src/lib/submission-service';
@@ -36,11 +37,14 @@ export async function refreshLink(env: CommunityEnv, user: User, registrationId 
  if (requireMatch) assert(link.registered, 'That registration does not match your account email.', 401);
  const linkedAt = link.requiresRegistrationId ? -Date.now() : Date.now();
  await statement(env.DB!, 'UPDATE users SET registration_id=?, legacy_token=?, real_name=CASE WHEN ? THEN ? ELSE real_name END, linked_at=? WHERE id=?', link.registered ? link.registrationId : null, link.token ?? null, link.registered ? 1 : 0, link.name ?? user.real_name, linkedAt, user.id).run();
- return { ...user, registration_id: link.registered ? link.registrationId! : null, legacy_token: link.token ?? null, real_name: link.name ?? user.real_name, linked_at: linkedAt };
+ const editorLink=await statement(env.DB!,'SELECT registration_id,legacy_token FROM editor_links WHERE user_id=?',user.id).first<{registration_id:string;legacy_token:string}>();
+ let editor=user.editor||0;
+ if(editorLink){const checked=await bridge(env,user.email,editorLink.legacy_token,editorLink.registration_id);editor=checked.registered&&isEditorId(checked.registrationId)?1:0;await statement(env.DB!,'UPDATE editor_links SET active=?,legacy_token=?,linked_at=? WHERE user_id=?',editor,checked.token||editorLink.legacy_token,Date.now(),user.id).run();}
+ return { ...user, editor, registration_id: link.registered ? link.registrationId! : null, legacy_token: link.token ?? null, real_name: link.name ?? user.real_name, linked_at: linkedAt };
 }
 export async function currentUser(env: CommunityEnv, required = true): Promise<User | null> {
  const token = (await cookies()).get(SESSION)?.value;
- const user = token && /^[a-f0-9-]{72}$/i.test(token) ? await statement(env.DB!, 'SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.hash=? AND s.expires>?', await hash(token), Date.now()).first<User>() : null;
+ const user = token && /^[a-f0-9-]{72}$/i.test(token) ? await statement(env.DB!, 'SELECT u.*,COALESCE((SELECT active FROM editor_links e WHERE e.user_id=u.id),0) AS editor FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.hash=? AND s.expires>?', await hash(token), Date.now()).first<User>() : null;
  if (required) assert(user, 'Please sign in to your TAMED account.', 401);
  return user || null;
 }
@@ -128,6 +132,12 @@ export async function registrationLogin(request: Request, env: CommunityEnv, dat
  const link = await bridge(env, email, null, registrationId);
  assert(link.registered && link.registrationId?.trim().toLowerCase() === registrationId.toLowerCase(), 'Those details do not match an active registration.', 401);
  const user = await statement(env.DB!, 'SELECT * FROM users WHERE email=?', email).first<User & { google_sub: string }>();
+ if(user?.registration_id && user.registration_id.toLowerCase()!==link.registrationId.toLowerCase() && isEditorId(link.registrationId)){
+  // Keep the writer registration/session so private manuscripts stay accessible.
+  const primary=await bridge(env,email,user.legacy_token,user.registration_id);
+  if(primary.registered){await statement(env.DB!,`INSERT INTO editor_links(user_id,registration_id,legacy_token,active,linked_at) VALUES(?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET registration_id=excluded.registration_id,legacy_token=excluded.legacy_token,active=1,linked_at=excluded.linked_at`,user.id,link.registrationId,link.token,Date.now()).run();return finishLogin(env,user.google_sub,email,link.name||user.real_name,primary,user);}
+  return finishLogin(env,user.google_sub,email,link.name||user.real_name,link,user);
+ }
  assert(!user?.registration_id || user.registration_id.toLowerCase() === link.registrationId.toLowerCase(), 'This email has more than one linked registration. Please contact TAMED.', 409);
  return finishLogin(env, user?.google_sub || 'registration:' + registrationId.toLowerCase(), email, link.name || 'Writer', link, user);
 }

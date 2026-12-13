@@ -1,3 +1,4 @@
+import { isEditorId } from '../src/lib/editor-role';
 import { getArticleBySlug } from '@/lib/articles';
 import { callSubmissionScript } from '../src/lib/submission-service';
 import { assert, id, json, rows, statement, type CommunityEnv, type User } from './community-db';
@@ -38,7 +39,7 @@ export async function social(env: CommunityEnv, user: User | null, kind: 'likes'
    statement(db, `INSERT INTO activity(id,owner_id,article_id,type,text,created_at) SELECT ?,user_id,?,'comment',?,? FROM article_owners WHERE article_id=? AND user_id!=?`, commentId, articleId, text, createdAt, articleId, user!.id),
   ]);
   const badge = await statement(db, 'SELECT untamed FROM users WHERE id=?', user!.id).first<{ untamed: number }>();
-  return json({ comment: { id: commentId, firstName: user!.pen_name, text, createdAt, untamed: !!badge?.untamed } }, 201);
+  return json({ comment: { id: commentId, firstName: user!.pen_name, text, createdAt, untamed: !!badge?.untamed,editor:isEditorId(user!.registration_id)||!!user!.editor } }, 201);
  }
  let oldComments: unknown[] = [];
  if (archive) {
@@ -46,6 +47,6 @@ export async function social(env: CommunityEnv, user: User | null, kind: 'likes'
   const result = await callSubmissionScript(env.GOOGLE_SCRIPT_URL, { action: 'listComments', articleId }, 12000);
   assert(result.success && Array.isArray(result.comments), 'Comments are temporarily unavailable.', 503); oldComments = result.comments;
  }
- const comments = await rows(db, 'SELECT c.id,u.pen_name AS firstName,c.text,c.created_at AS createdAt,u.untamed FROM comments c JOIN users u ON u.id=c.user_id WHERE c.article_id=? ORDER BY c.created_at DESC LIMIT 100', articleId);
+ const comments = (await rows<{id:string;firstName:string;text:string;createdAt:string;untamed:number;registration_id:string|null;editor:number}>(db, 'SELECT c.id,u.pen_name AS firstName,c.text,c.created_at AS createdAt,u.untamed,u.registration_id,COALESCE((SELECT active FROM editor_links e WHERE e.user_id=u.id),0) AS editor FROM comments c JOIN users u ON u.id=c.user_id WHERE c.article_id=? ORDER BY c.created_at DESC LIMIT 100', articleId)).map(({registration_id,...comment})=>({...comment,editor:isEditorId(registration_id)||!!comment.editor}));
  return json({ comments: [...oldComments, ...comments.reverse()], remembered: !!user });
 }

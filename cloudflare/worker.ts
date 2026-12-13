@@ -49,6 +49,6 @@ const worker = {
       }
     });
   },
-  async scheduled(_event: unknown, env: CommunityEnv) { await repairRoundtable(env); },
+  async scheduled(event: {scheduledTime?:number}, env: CommunityEnv) { await repairRoundtable(env,event.scheduledTime??Date.now()); },
 };
 export default worker;

@@ -4,6 +4,7 @@ import { callSubmissionScript } from '../src/lib/submission-service';
 import { validAnnotation } from '../src/lib/account-client';
 import type { AccountProfile } from '../src/types/account';
 import { assert, id, json, rows, statement, type CommunityEnv, type User } from './community-db';
+import { isEditorId } from '../src/lib/editor-role';
 import { refreshLink } from './community-auth';
 import { updateRankings, ensureReviewRound, distributeNewPiece, assign } from './roundtable';
 
@@ -37,7 +38,7 @@ export async function profile(env: CommunityEnv, user: User) {
  await updateRankings(db);
  if (user.registration_id) await assign(db, user);
  const ranking = await statement(db, 'SELECT rank,points,average,untamed FROM writer_rankings WHERE user_id=?', user.id).first<{ rank: number | null; points: number; average: number | null; untamed: number }>();
- const communityWorks = await rows<{ id: string; source: string; title: string; status: string; score: number | null; count: number }>(db, 'SELECT id,submission_id AS source,public_title AS title,status,score,review_count AS count FROM pieces WHERE owner_id=? ORDER BY created_at DESC', user.id);
+ const communityWorks = await rows<{ id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }>(db, `SELECT id,submission_id AS source,public_title AS title,status,score,review_count AS count,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE owner_id=? ORDER BY created_at DESC`, user.id);
  const saved = await rows<{ data: string }>(db, 'SELECT data FROM annotations WHERE user_id=? ORDER BY updated_at DESC LIMIT 25', user.id);
  const total = await statement(db, 'SELECT COUNT(*) AS count FROM annotations WHERE user_id=?', user.id).first<{ count: number }>();
  const comments = (await rows<{ id: string; articleId: string; text: string; createdAt: string }>(db, 'SELECT c.id,c.article_id AS articleId,c.text,c.created_at AS createdAt FROM comments c WHERE c.user_id=? ORDER BY created_at DESC LIMIT 50', user.id)).map(comment => { const archived = getPublishedSummary(comment.articleId); return { ...comment, href: archived ? `/article/${archived.slug}#reader-discussion` : `/read?id=${encodeURIComponent(comment.articleId)}#reader-discussion` }; });
@@ -50,7 +51,7 @@ export async function profile(env: CommunityEnv, user: User) {
  const likes = (legacy.likes || []).flatMap(item => { const piece = getPublishedSummary(item.articleId); return piece ? [{ ...item, title: piece.title, slug: piece.slug }] : []; });
  const extraLikes = await rows<{ articleId: string; count: number }>(db, 'SELECT l.article_id AS articleId,COUNT(*) AS count FROM likes l JOIN article_owners o ON o.article_id=l.article_id WHERE o.user_id=? GROUP BY l.article_id', user.id);
  for (const item of extraLikes) { const existing = likes.find(like => like.articleId === item.articleId); if (existing) existing.count += item.count; else { const piece = getPublishedSummary(item.articleId); likes.push({ ...item, title: piece?.title || communityWorks.find(work => work.id === item.articleId)?.title || 'Your writing', slug: piece?.slug || '' }); } }
- return json({ ...legacy, linkPending, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
+ return json({ ...legacy, linkPending, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, editor:isEditorId(user.registration_id)||!!user.editor, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
 }
 export async function library(env: CommunityEnv, user: User, query: URLSearchParams) {
  const slug = query.get('article'), offset = Number(query.get('offset') || 0);

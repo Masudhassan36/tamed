@@ -1,0 +1,3 @@
+import {scoreText} from '@/lib/roundtable-client';
+export type ScoreData={score?:number|null;count?:number;editorialScore?:number|null;editorialCount?:number};
+export default function ScoreSummary({score,count,editorialScore,editorialCount}:ScoreData){return <span className="score-summary">{editorialScore!=null&&<span className="editorial-score"><strong>Editorial rating</strong> {scoreText(editorialScore)}{editorialCount!=null&&<small>{editorialCount} {editorialCount===1?'rating':'ratings'}</small>}</span>}{(score!=null||editorialScore==null)&&<span><strong>Community rating</strong> {scoreText(score)}{count!=null&&<small>{count} writer {count===1?'rating':'ratings'}</small>}</span>}</span>;}

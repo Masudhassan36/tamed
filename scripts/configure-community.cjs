@@ -10,6 +10,6 @@ if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(databaseId || '') || 
 const config = JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8'));
 config.d1_databases = [...(config.d1_databases || []).filter(binding => binding.binding !== 'DB'), { binding: 'DB', database_name: 'tamed-community', database_id: databaseId, migrations_dir: 'cloudflare/migrations' }];
 config.vars = { ...config.vars, GOOGLE_CLIENT_ID: clientId, COMMUNITY_ENABLED: 'true' };
-config.triggers = { ...config.triggers, crons: [...new Set([...(config.triggers?.crons || []), '0 * * * *'])] };
+config.triggers = { ...config.triggers, crons: [...new Set([...(config.triggers?.crons || []), '0 * * * *', '0 6 * * 4'])] };
 fs.writeFileSync('wrangler.jsonc', JSON.stringify(config, null, 2) + '\n');
 console.log('Cloudflare configuration prepared. Apply the migration and ranking seed, set the shared bridge secret in Apps Script and Cloudflare, and complete the checklist in docs/roundtable-setup.md before deploying. This command made no remote changes.');

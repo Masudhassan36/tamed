@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { createRequire } from 'node:module';
+import { isEditorId } from '../src/lib/editor-role.ts';
+assert(isEditorId('eD-048289'));for(const id of ['ED-12345','ED-1234567','xED-123456','ED-12345x','BCWO-01-123456'])assert(!isEditorId(id));
 import { historicalRating } from '../src/lib/historical-rating.ts';
 assert.deepEqual(['3','3+','4','4+','5','5+'].map(historicalRating),[5,6,7,8,9,10]);
 assert.equal(historicalRating(null),null);
@@ -28,6 +30,7 @@ let bridgeCalls = 0;
 let uploadBackend;
 let bridgeFailure = false;
 let legacyBridge = false;
+const editorAliases=new Map();
 const extraRegistrations = new Map([['id-first@gmail.com', { registration_id: 'ID-FIRST', real_name: 'ID First Writer', legacy_token: 'id-first-legacy-token' }]]);
 globalThis.fetch = async (url, options) => {
  if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [key] });
@@ -38,11 +41,11 @@ globalThis.fetch = async (url, options) => {
   assert.equal(data.signature, crypto.createHmac('sha256', env.TAMED_BRIDGE_SECRET).update(JSON.stringify(data.bridgeVersion === 2 ? [data.email, data.timestamp, data.nonce, data.registrationId || ''] : [data.email, data.timestamp, data.nonce])).digest('hex'));
   if (bridgeFailure) return Response.json({ success: false, code: 'INVALID_REQUEST' });
   if (legacyBridge && data.bridgeVersion === 2) return Response.json({ success: false, accountProtocol: 1 });
-  const user = extraRegistrations.get(data.email) || database.prepare('SELECT * FROM users WHERE email=?').get(data.email);
+  const user = editorAliases.get(data.email+':'+String(data.registrationId||'').toLowerCase()) || extraRegistrations.get(data.email) || database.prepare('SELECT * FROM users WHERE email=?').get(data.email);
   const registered = !!user?.registration_id && (legacyBridge || !data.registrationId || user.registration_id.toLowerCase() === data.registrationId.toLowerCase());
   return Response.json({ success: true, accountProtocol: 1, registered, ...(registered ? { registrationId: user.registration_id, name: user.real_name, token: user.legacy_token } : {}) });
  }
- if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: [{ id: 'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
+ if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: [{ id: data.token==='legacy-token-300'?'EDITOR-SUBMISSION':'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
  if (data.action === 'accountLibrary') return Response.json({ success: true, annotations: [], nextCursor: null });
  if (uploadBackend && ['beginUpload', 'uploadPart', 'finishUpload'].includes(data.action)) return Response.json(uploadBackend.post(data));
  throw new Error('Unexpected outbound action: ' + data.action);
@@ -61,6 +64,7 @@ function user(index, registered = true) {
 }
 const author = user(0), reviewers = Array.from({ length: 24 }, (_, index) => user(index + 1)), reader = user(100, false);
 const now = Date.now();
+const releaseTime=Math.floor((now-21600000)/(7*86400000))*(7*86400000)+21600000+7*86400000;
 execute('INSERT INTO issues(id,title,starts_at,ends_at,snapshot_ready) VALUES(?,?,?,?,1)', 'round-1', 'Round one', now, now + 604800000);
 function piece(pieceId, ownerId = author.id, moderation = 'approved') {
  execute('INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,language,genre,consent_at,moderation,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', pieceId, 'round-1', ownerId, 'SUB-' + pieceId, 'Anonymous title ' + pieceId, 'Anonymous manuscript body without identity.', 'Public title ' + pieceId, 'Publishable manuscript body.', 'English', 'fiction', now, moderation, now);
@@ -89,6 +93,9 @@ const repeated = await request('/api/community/review', { assignmentId: 'assignm
 assert.equal(repeated.response.status, 409);
 assert.equal(get('SELECT review_count FROM pieces WHERE id=?', 'first-piece').review_count, 4, 'A second vote cannot increase count');
 assert.equal((await request('/api/community/review', { assignmentId: 'assignment-4', rating: 1, feedback: 'Thoughtful constructive feedback for this piece.' }, reviewers[4].cookie)).response.status, 200);
+assert.equal(get("SELECT status FROM pieces WHERE id='first-piece'").status,'pending','The fifth writer qualifies work but does not publish it immediately');
+await worker.scheduled({scheduledTime:releaseTime-1},env);assert.equal(get("SELECT status FROM pieces WHERE id='first-piece'").status,'pending','No publication before Thursday noon');
+await worker.scheduled({scheduledTime:releaseTime},env);
 const published = get('SELECT * FROM pieces WHERE id=?', 'first-piece');
 assert.equal(published.status, 'accepted'); assert.equal(published.review_count, 5); assert.equal(published.score, 24 / 6, 'Low scores must publish too; double weight affects mean only');
 assert.equal(get("SELECT COUNT(*) AS count FROM activity WHERE id='published:first-piece'").count, 1);
@@ -157,7 +164,7 @@ const catalog=JSON.parse(catalogText.slice(catalogText.indexOf('new Map(')+8,cat
 const [archivedId,archived]=catalog.find(([,article])=>article.rank);
 const archivedBaseline=historicalRating(archived.rating),authorBaseline=get('SELECT legacy_total FROM writer_rankings WHERE writer_key=?',archived.rank.name).legacy_total;
 const historicalSummary=(await request('/api/community/archive-ratings?slug='+archived.slug)).body;
-assert.equal(historicalSummary.historicalCount,1);assert.equal(historicalSummary.historicalRating,archivedBaseline);assert.equal(historicalSummary.score,archivedBaseline);
+assert.equal(historicalSummary.editorialCount,1);assert.equal(historicalSummary.editorialScore,archivedBaseline);assert.equal(historicalSummary.score,null);
 assert.equal(get('SELECT COUNT(*) AS count FROM archive_ratings').count,0,'Preserving history must not invent reviewers');
 assert.equal((await request('/api/community/archive-ratings?slug='+archived.slug)).body.count,0);
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:7},reader.cookie)).response.status,403);
@@ -169,7 +176,7 @@ assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,ra
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:8},reviewers[1].cookie)).response.status,409);
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:9},reviewers[2].cookie)).response.status,200);
 const archivedScore=(await request('/api/community/archive-ratings?slug='+archived.slug,null,reviewers[1].cookie)).body;
-assert.equal(archivedScore.count,2);assert.equal(archivedScore.rating,7);assert.equal(archivedScore.score,(archivedBaseline+23)/4);
+assert.equal(archivedScore.count,2);assert.equal(archivedScore.rating,7);assert.equal(archivedScore.score,23/3);assert.equal(archivedScore.editorialScore,archivedBaseline);
 assert.equal(get('SELECT points FROM writer_rankings WHERE writer_key=?',archived.rank.name).points,authorBaseline+23);
 // Total points determine rank even when another writer has a higher average.
 for(let index=0;index<12;index++){
@@ -210,6 +217,46 @@ for(const [email,registrationId] of [['s1fixture@gmail.com','BCWO-01-abCd1'],['s
  assert.equal((await request('/api/community/desk',null,cookie)).response.status,200);
  assert.equal((await request('/api/auth/registration',{registrationId,email:'wrong-season-fixture@gmail.com'})).response.status,401);
 }
+
+// Authorized ED-###### accounts can write and cast editorial votes, never community votes.
+const editors=[user(300),user(301)];
+execute('UPDATE users SET registration_id=? WHERE id=?','Ed-048289',editors[0].id);execute('UPDATE users SET registration_id=? WHERE id=?','ED-123456',editors[1].id);
+execute('UPDATE users SET untamed=1 WHERE id=?',editors[0].id);
+const editorSubmitted=await request('/api/community/submit',{...submission,submissionId:'EDITOR-SUBMISSION'},editors[0].cookie);assert.equal(editorSubmitted.response.status,200,JSON.stringify(editorSubmitted.body));
+const editorProfile=await request('/api/account',null,editors[0].cookie);assert.equal(editorProfile.body.editor,true);assert.equal(editorProfile.body.registered,true);
+const editorialLogin=await request('/api/auth/registration',{registrationId:'ed-048289',email:editors[0].email});assert.equal(editorialLogin.response.status,200);
+assert.equal((await request('/api/auth/registration',{registrationId:'ED-999999',email:'unauthorized-editor@gmail.com'})).response.status,401);
+for(const key of ['editor-six','editor-one','editor-low','editor-late']){piece(key);for(const [index,editor] of editors.entries())execute('INSERT INTO assignments(id,issue_id,piece_id,reviewer_id,weight,created_at) VALUES(?,?,?,?,1,?)',key+'-'+index,'round-1',key,editor.id,now);}
+async function editorialVote(key,index,rating){return request('/api/community/review',{assignmentId:key+'-'+index,rating,feedback:'A constructive editorial assessment of this piece.'},editors[index].cookie);}
+assert.equal((await editorialVote('editor-six',0,6)).response.status,200);assert.equal((await editorialVote('editor-six',1,6)).response.status,200);
+assert.equal((await editorialVote('editor-six',0,7)).response.status,409);
+assert.equal(get("SELECT status FROM pieces WHERE id='editor-six'").status,'pending');assert.equal(get("SELECT review_count FROM pieces WHERE id='editor-six'").review_count,0);
+assert.equal((await editorialVote('editor-one',0,10)).response.status,200);
+assert.equal((await editorialVote('editor-low',0,5)).response.status,200);assert.equal((await editorialVote('editor-low',1,10)).response.status,200);
+assert.equal((await editorialVote('editor-late',0,8)).response.status,200);assert.equal((await editorialVote('editor-late',1,8)).response.status,200);
+execute("UPDATE reviews SET created_at=? WHERE piece_id='editor-late'",releaseTime+60000);
+await worker.scheduled({scheduledTime:releaseTime},env);
+const editorPublished=await request('/api/community/public?id=editor-six');assert.equal(editorPublished.response.status,200);assert.equal(editorPublished.body.editorialScore,6);assert.equal(editorPublished.body.editorialCount,2);assert.equal(editorPublished.body.count,0);assert.equal(editorPublished.body.score,null);assert.equal(get("SELECT weight FROM reviews WHERE piece_id='editor-six' AND user_id=?",editors[0].id).weight,1);
+const editorComment=await request('/api/comments',{article:'editor-six',text:'An editorial comment.'},editors[0].cookie);assert.equal(editorComment.body.comment.editor,true);
+assert(!JSON.stringify(editorComment.body).includes('048289'),'Badges must not expose editor credentials');
+for(const key of ['editor-one','editor-low','editor-late'])assert.equal(get('SELECT status FROM pieces WHERE id=?',key).status,'pending',key+' must wait');
+await worker.scheduled({scheduledTime:releaseTime+3600000},env);assert.equal(get("SELECT status FROM pieces WHERE id='editor-late'").status,'pending','After-cutoff votes wait for the next Thursday');
+await worker.scheduled({scheduledTime:releaseTime+7*86400000},env);assert.equal(get("SELECT status FROM pieces WHERE id='editor-late'").status,'accepted');
+const editorArchive=await request('/api/community/rate-archive',{slug:archived.slug,rating:8},editors[0].cookie);assert.equal(editorArchive.response.status,200,JSON.stringify(editorArchive.body));
+const separateScores=(await request('/api/community/archive-ratings?slug='+archived.slug)).body;assert.equal(separateScores.count,2);assert.equal(separateScores.score,23/3);assert.equal(separateScores.editorialCount,2);assert.equal(separateScores.editorialScore,(archivedBaseline+8)/2);
+// Existing writers can link an editor ID without replacing their private writer identity.
+const promoted=user(310);assert.equal((await request('/api/account',{action:'save',annotation:{...annotation,id:'promotion-note'}},promoted.cookie)).response.status,200);
+const aliasKey=promoted.email+':ed-000001';editorAliases.set(aliasKey,{registration_id:'ED-000001',real_name:'Promoted Editor',legacy_token:'linked-editor-token'});
+const promotedLogin=await request('/api/auth/registration',{registrationId:'ED-000001',email:promoted.email});assert.equal(promotedLogin.response.status,200,JSON.stringify(promotedLogin.body));
+assert.equal(get('SELECT registration_id FROM users WHERE id=?',promoted.id).registration_id,'BCWO-310');
+const promotedProfile=(await request('/api/account',null,promoted.cookie)).body;assert.equal(promotedProfile.editor,true);assert.equal(promotedProfile.annotations.length,1);
+assert.equal((await request('/api/community/rate',{pieceId:'editor-six',rating:7},promoted.cookie)).response.status,200);
+assert.equal(get("SELECT editor FROM ballot_roles WHERE kind='piece' AND article_id='editor-six' AND user_id=?",promoted.id).editor,1);
+editorAliases.delete(aliasKey);assert.equal((await request('/api/community/desk',null,promoted.cookie)).response.status,200);
+assert.equal((await request('/api/account',null,promoted.cookie)).body.editor,false);assert.equal(get("SELECT editor FROM ballot_roles WHERE kind='piece' AND article_id='editor-six' AND user_id=?",promoted.id).editor,1,'Revoking editor access does not relabel a past ballot');
+// All qualifying work is released together, without the old five-piece batch cap.
+for(let index=0;index<8;index++){const key='weekly-bulk-'+index;piece(key);for(const reviewer of reviewers.slice(8,13))execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,1,?,?,?)',key,reviewer.id,'Local weekly vote',now,now);}
+await worker.scheduled({scheduledTime:releaseTime},env);assert.equal(get("SELECT COUNT(*) AS count FROM pieces WHERE id LIKE 'weekly-bulk-%' AND status='accepted'").count,8);
 
 // Google token verification: real RSA signatures, audience, expiry, nonce, single-use and sessions.
 async function credential(nonce, options = {}) { return new SignJWT({ email: 'google-reader@gmail.com', email_verified: true, name: 'Google Reader', nonce, ...options.claims }).setProtectedHeader({ alg: 'RS256', kid: 'fixture-key' }).setIssuer('https://accounts.google.com').setSubject(options.subject || 'google-reader-subject').setAudience(options.audience || env.GOOGLE_CLIENT_ID).setIssuedAt().setExpirationTime(options.expiry || '5m').sign(privateKey); }
@@ -298,7 +345,7 @@ assert.equal(backend.post(assertion).success, false, 'Bridge assertions must be 
 assert.equal(backend.sent.length, 0, 'Google sign-in must send no email');
 assert.equal(backend.post({ action: 'accountStart', registrationId: backend.credentials.bcwoId, email: assertion.email }).success, false, 'Obsolete email-code login must be disabled once Google bridge is configured');
 // Real Apps Script matches both seasons even with blank legacy season/type columns.
-for(const [registrationId,season] of [['BCWO-01-AbCd1',''],['BCWO-S2-202610010001','2']]){
+for(const [registrationId,season] of [['BCWO-01-AbCd1',''],['BCWO-S2-202610010001','2'],['ED-048289','']]){
  const row=[...backend.writers.rows[1]];row[0]=registrationId;row[1]=season;row[2]='';row[4]='season-only-'+season+'@example.invalid';backend.writers.rows.push(row);
  const data={action:'accountGoogleBridge',bridgeVersion:2,email:row[4],registrationId:registrationId.toLowerCase(),timestamp:Date.now(),nonce:crypto.randomUUID()};
  data.signature=crypto.createHmac('sha256',env.TAMED_BRIDGE_SECRET).update(JSON.stringify([data.email,data.timestamp,data.nonce,data.registrationId])).digest('hex');
@@ -317,12 +364,12 @@ assert(bridgeCalls > 0);
 piece('old-five-votes',reviewers[7].id);
 for(const reviewer of reviewers.slice(8,13))execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,1,?,?,?)','old-five-votes',reviewer.id,'Local old ballot',now,now);
 execute("UPDATE pieces SET moderation='held' WHERE id='first-piece'");
-await worker.scheduled({}, env);
+await worker.scheduled({scheduledTime:releaseTime}, env);
 assert.equal((await request('/api/community/public?id=old-five-votes')).response.status,200,'Maintenance publishes older pieces already at five distinct votes');
 assert.equal((await request('/api/community/public?id=first-piece')).response.status, 404);
-assert.equal(get('SELECT average FROM writer_rankings WHERE user_id=?', author.id).average, null, 'Held writing must not affect public writer averages');
+assert.equal(get('SELECT average FROM writer_rankings WHERE user_id=?',author.id).average,get("SELECT SUM(r.rating*r.weight)*1.0/SUM(r.weight) AS mean FROM reviews r JOIN pieces p ON p.id=r.piece_id WHERE p.owner_id=? AND p.status='accepted' AND p.moderation='approved'",author.id).mean,'Held writing must not affect public writer averages');
 execute("UPDATE pieces SET moderation='approved' WHERE id='first-piece'");
 await worker.scheduled({}, env);
 assert.equal((await request('/api/community/public?id=first-piece')).response.status, 200);
 assert.equal(get("SELECT COUNT(*) AS count FROM activity WHERE id='published:first-piece'").count, 1, 'Maintenance retries must not duplicate publication');
-console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');
+console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; Thursday publication; two editors at six; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

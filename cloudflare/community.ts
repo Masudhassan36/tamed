@@ -1,9 +1,11 @@
+import { isEditorId } from '../src/lib/editor-role';
 import { withCookies } from './cookies';
 import { accountAction, library, profile, submitForReview } from './community-account';
 import { currentUser, googleConfig, googleLogin, logout, requireWriter, refreshLink, registrationLogin } from './community-auth';
 import { assert, input, json, Problem, rows, statement, type CommunityEnv } from './community-db';
 import { assignedPiece, assign, authorStats, desk, publicPieces, rate, releaseReadyPieces, updateRankings, ensureReviewRound } from './roundtable';
 import { archiveRatings, rateArchive, topRated } from './archive-ratings';
+import { editorSql } from './ballot-role';
 import { ensureCommunitySchema } from './community-schema';
 import { social } from './community-social';
 import * as legacyFile from '../src/app/api/account/file/route';
@@ -24,7 +26,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
   if (path === '/api/community/archive-ratings' && !data) return await archiveRatings(env, url);
   if (path === '/api/community/top-rated' && !data) return await topRated(env.DB);
-  if (path === '/api/community/rankings' && !data) { await releaseReadyPieces(env.DB); await updateRankings(env.DB); return json({ writers: await rows(env.DB, `SELECT writer_key AS id,name,rank,points,average,untamed FROM writer_rankings WHERE legacy_count>0 OR EXISTS(SELECT 1 FROM pieces p WHERE p.owner_id=writer_rankings.user_id AND p.status='accepted') OR average IS NOT NULL ORDER BY rank IS NULL,rank,name LIMIT 1000`) }); }
+  if (path === '/api/community/rankings' && !data) { await updateRankings(env.DB); return json({ writers: await rows(env.DB, `SELECT writer_key AS id,name,rank,points,average,untamed,EXISTS(SELECT 1 FROM users u WHERE u.id=writer_rankings.user_id AND ${editorSql('u.registration_id')}) AS editor FROM writer_rankings WHERE legacy_count>0 OR EXISTS(SELECT 1 FROM pieces p WHERE p.owner_id=writer_rankings.user_id AND p.status='accepted') OR average IS NOT NULL ORDER BY rank IS NULL,rank,name LIMIT 1000`) }); }
   if (path === '/api/likes' || path === '/api/comments') {
    let user = await currentUser(env, false);
    if (data && user && Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
@@ -55,7 +57,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   if (path === '/api/community/my-rating' && !data) {
    const user = await currentUser(env, false);
    const vote = user ? await statement(env.DB, 'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?', url.searchParams.get('id'), user.id).first() : null;
-   return json({ rating: vote?.rating ?? null, registered: !!user?.registration_id });
+   return json({ rating: vote?.rating ?? null, registered: !!user?.registration_id,editor:isEditorId(user?.registration_id)||!!user?.editor });
   }
   const user = await requireWriter(env);
   if (path === '/api/community/rate-archive' && data) return await rateArchive(env, user, data);
@@ -72,10 +74,10 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   return json({ error: 'TAMED could not complete that request. Please try again.' }, 503);
  }
 }
-export async function repairRoundtable(env: CommunityEnv) {
+export async function repairRoundtable(env: CommunityEnv, now=Date.now()) {
  if (env.COMMUNITY_ENABLED !== 'true' || !env.DB) return;
  await ensureCommunitySchema(env.DB);
- await releaseReadyPieces(env.DB);
+ await releaseReadyPieces(env.DB,now);
  await updateRankings(env.DB);
  await ensureReviewRound(env.DB);
  await env.DB.batch([statement(env.DB, 'DELETE FROM login_nonces WHERE expires<?', Date.now()), statement(env.DB, 'DELETE FROM sessions WHERE expires<?', Date.now())]);

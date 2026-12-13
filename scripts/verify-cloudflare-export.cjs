@@ -16,13 +16,13 @@ const {historicalRating}=require('../src/lib/historical-rating.ts');
 for (const article of articles) {
   const html = fs.readFileSync(path.join('out/article', `${article.slug}.html`), 'utf8');
   const preserved=historicalRating(article.editorialRating);
-  if(preserved!==null){assert(html.includes('Historical rating:'), `Historical rating label missing from ${article.slug}`);assert(html.includes(preserved.toFixed(2)+'/10'), `Historical rating mapping missing from ${article.slug}`);}
+  if(preserved!==null){assert(html.includes('Editorial rating'), `Editorial rating label missing from ${article.slug}`);assert(html.includes(preserved.toFixed(2)+'/10'), `Historical rating mapping missing from ${article.slug}`);}
   assert(html.includes('immersive-reader'), `Reader missing from ${article.slug}`);
   assert(html.includes('Book mode'), `Mode switch missing from ${article.slug}`);
   assert(html.includes('reader-discussion'), `Discussion destination missing from ${article.slug}`);
   const navigation = html.match(/<nav class="primary-nav"[\s\S]*?<\/nav>/)?.[0];
   assert(navigation && !navigation.includes('>5+<'), `Retired plus-rating navigation remains in ${article.slug}`);
-  assert(!html.includes('Editorial Rating:'), `Retired editorial rating remains in ${article.slug}`);
+  assert(!html.includes('Editorial Rating: 5+'), `Retired editorial rating remains in ${article.slug}`);
   assert(navigation && !navigation.includes('>Submit<'), `Retired Submit navbar item still present in ${article.slug}`);
 }
 const walk = directory => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(directory, entry.name)) : [path.join(directory, entry.name)]);

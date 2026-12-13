@@ -11,7 +11,7 @@ export type CommunityEnv = {
  GOOGLE_SCRIPT_URL?: string; COMMUNITY_ENABLED?: string; ROUNDTABLE_AUTO_PUBLISH?: string;
 };
 export type User = {
- id: string; email: string; real_name: string; pen_name: string; pen_changed_at: number;
+ editor?:number; id: string; email: string; real_name: string; pen_name: string; pen_changed_at: number;
  registration_id: string | null; legacy_token: string | null; linked_at: number;
  rank: number | null; rank_points: number; untamed: number; last_read: string; library_migrated: number;
 };

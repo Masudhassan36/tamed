@@ -493,3 +493,5 @@ button, input, select { font: inherit; }
 .article-like-verification { width: 100%; }
 
 .untamed-badge{background:#e1f3e6;color:#146334;border:1px solid #97c7a5;}
+
+.untamed-badge{display:inline-flex;align-items:center;gap:.38rem;border-radius:999px;padding:.3rem .65rem;font-size:.69rem;line-height:1.15;letter-spacing:.045em;font-weight:650;vertical-align:middle;white-space:nowrap;background:#e8f5ec;color:#166145;border:1px solid #a5d3b3;box-shadow:inset 0 1px 0 #ffffffb3}.untamed-badge svg{flex:none}.untamed-badge.editor-badge{background:#eaf2fd;color:#1d5da7;border-color:#b2ccef}.score-summary{display:inline-flex;flex-direction:column;gap:.25rem;font-size:.82rem;line-height:1.6}.score-summary>span{display:flex;align-items:baseline;flex-wrap:wrap;gap:.45rem}.score-summary small{font-size:.7rem;opacity:.7}.score-summary .editorial-score{color:#1d5da7}.rating-badge .score-summary{font-size:inherit}

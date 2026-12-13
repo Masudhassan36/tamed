@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from 'react';
 import { roundtable } from './roundtable-client';
-export type CommunityRating = { slug: string; points: number; score: number | null; count: number; historicalCount:number; historicalRating:number|null };
+export type CommunityRating = { slug: string; points: number; score: number | null; count: number; editorialCount:number; editorialScore:number|null };
 const empty={ratings:[] as CommunityRating[],error:''};
 let snapshot=empty,cached:Promise<CommunityRating[]>|undefined,expires=0,timer:ReturnType<typeof setInterval>|undefined;
 const listeners=new Set<()=>void>();
