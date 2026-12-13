@@ -3,17 +3,37 @@
   "name": "tamed",
   "main": ".cloudflare/worker.mjs",
   "compatibility_date": "2026-12-11",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
   "assets": {
     "directory": "out",
     "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "vars": {
-    "NEXT_PUBLIC_SITE_URL": "https://www.tamed.online"
+    "NEXT_PUBLIC_SITE_URL": "https://www.tamed.online",
+    "GOOGLE_CLIENT_ID": "1002885884888-5n05b7mldsdgf6v4gl77gaa171ld8v55.apps.googleusercontent.com",
+    "COMMUNITY_ENABLED": "true"
   },
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tamed-community",
+      "database_id": "15ff2484-fa30-4ee2-b855-465e7847bcbb",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "0 * * * *"
+    ]
+  }
 }
