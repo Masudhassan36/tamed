@@ -27,7 +27,7 @@ const entries = articles.map(({ slug, id }) => [slug, { id }]);
 if (new Set(entries.map(([slug]) => slug)).size !== entries.length) throw new Error('Duplicate published slugs');
 const lookup = path.join(generated, 'articles.ts');
 const catalogLookup = path.join(generated, 'writer-catalog.ts');
-fs.writeFileSync(catalogLookup, `const pieces = new Map(${JSON.stringify(writerCatalog.published)}); const ratings = new Map(${JSON.stringify(writerCatalog.ratings)}); export const getPublishedSummary = (id: string) => pieces.get(id); export const getPrivateRating = (id: string) => ratings.get(id) ?? null;\n`);
+fs.writeFileSync(catalogLookup, `const pieces = new Map(${JSON.stringify(writerCatalog.published)}); const ratings = new Map(${JSON.stringify(writerCatalog.ratings)}); export const getHistoricalRatings = () => ${JSON.stringify(writerCatalog.historical)}; export const getPublishedSummary = (id: string) => pieces.get(id); export const getPrivateRating = (id: string) => ratings.get(id) ?? null;\n`);
 fs.writeFileSync(lookup, `const articles = new Map<string, {id: string}>(${JSON.stringify(entries)});\nexport const getArticleBySlug = (slug: string) => articles.get(slug);\n`);
 
 async function bundle() {

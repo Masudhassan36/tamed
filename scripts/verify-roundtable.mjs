@@ -4,6 +4,9 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { createRequire } from 'node:module';
+import { historicalRating } from '../src/lib/historical-rating.ts';
+assert.deepEqual(['3','3+','4','4+','5','5+'].map(historicalRating),[5,6,7,8,9,10]);
+assert.equal(historicalRating(null),null);
 const require = createRequire(import.meta.url);
 const createBackend = require('./submission-backend-fixture.cjs');
 const database = new DatabaseSync(':memory:');
@@ -152,6 +155,10 @@ assert.equal((await request('/api/community/submit', submission, author.cookie))
 const catalogText=fs.readFileSync('.cloudflare/writer-catalog.ts','utf8');
 const catalog=JSON.parse(catalogText.slice(catalogText.indexOf('new Map(')+8,catalogText.indexOf('); const ratings')));
 const [archivedId,archived]=catalog.find(([,article])=>article.rank);
+const archivedBaseline=historicalRating(archived.rating),authorBaseline=get('SELECT legacy_total FROM writer_rankings WHERE writer_key=?',archived.rank.name).legacy_total;
+const historicalSummary=(await request('/api/community/archive-ratings?slug='+archived.slug)).body;
+assert.equal(historicalSummary.historicalCount,1);assert.equal(historicalSummary.historicalRating,archivedBaseline);assert.equal(historicalSummary.score,archivedBaseline);
+assert.equal(get('SELECT COUNT(*) AS count FROM archive_ratings').count,0,'Preserving history must not invent reviewers');
 assert.equal((await request('/api/community/archive-ratings?slug='+archived.slug)).body.count,0);
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:7},reader.cookie)).response.status,403);
 execute('INSERT INTO article_owners(article_id,user_id) VALUES(?,?)',archivedId,author.id);
@@ -162,8 +169,8 @@ assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,ra
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:8},reviewers[1].cookie)).response.status,409);
 assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:9},reviewers[2].cookie)).response.status,200);
 const archivedScore=(await request('/api/community/archive-ratings?slug='+archived.slug,null,reviewers[1].cookie)).body;
-assert.equal(archivedScore.count,2);assert.equal(archivedScore.rating,7);assert.equal(archivedScore.score,23/3);
-assert.equal(get('SELECT points FROM writer_rankings WHERE writer_key=?',archived.rank.name).points,23);
+assert.equal(archivedScore.count,2);assert.equal(archivedScore.rating,7);assert.equal(archivedScore.score,(archivedBaseline+23)/4);
+assert.equal(get('SELECT points FROM writer_rankings WHERE writer_key=?',archived.rank.name).points,authorBaseline+23);
 // Total points determine rank even when another writer has a higher average.
 for(let index=0;index<12;index++){
  const key='ranking-fixture-'+index;
@@ -173,8 +180,9 @@ for(let index=0;index<12;index++){
 for(let index=0;index<10;index++)execute('INSERT INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) VALUES(?,?,?,?,?,?,1,?)','more-rank-vote-'+index,reviewers[3].id,'ranking-fixture-0','more-rank-vote-'+index,'Local fixture',5,Date.now());
 execute('INSERT INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points,average,rank,untamed) VALUES(?,?,999999,999999,500,999999,10,1,1)','legacy-only','Legacy only');
 const rankedWriters=(await request('/api/community/rankings')).body.writers;
-assert.equal(rankedWriters[0].id,'ranking-fixture-0');assert.equal(rankedWriters[0].points,60);assert.equal(rankedWriters[0].average,60/11);
-assert.equal(rankedWriters.find(writer=>writer.id==='legacy-only').rank,null,'Legacy editorial ratings cannot create a rank');
+const totalLeader=rankedWriters.find(writer=>writer.id==='ranking-fixture-0'),higherAverage=rankedWriters.find(writer=>writer.id==='ranking-fixture-1');
+assert.equal(totalLeader.points,60);assert.equal(totalLeader.average,60/11);assert(totalLeader.rank<higherAverage.rank,'Totals outrank a higher average');
+assert.equal(get("SELECT rank FROM writer_rankings WHERE writer_key='legacy-only'").rank,null,'Unknown cached totals cannot replace actual preserved historical ratings');
 assert.equal(rankedWriters.filter(writer=>writer.untamed).length,Math.ceil(rankedWriters.filter(writer=>writer.rank!==null).length/10));
 assert((await request('/api/community/top-rated')).body.pieces.every(piece=>piece.points>0));
 // Newly submitted work fills a previously empty desk, and never its author's desk.
@@ -317,4 +325,4 @@ execute("UPDATE pieces SET moderation='approved' WHERE id='first-piece'");
 await worker.scheduled({}, env);
 assert.equal((await request('/api/community/public?id=first-piece')).response.status, 200);
 assert.equal(get("SELECT COUNT(*) AS count FROM activity WHERE id='published:first-piece'").count, 1, 'Maintenance retries must not duplicate publication');
-console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');
+console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

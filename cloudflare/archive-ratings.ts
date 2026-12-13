@@ -3,15 +3,16 @@ import { getPublishedSummary } from '@/lib/writer-catalog';
 import { callSubmissionScript } from '../src/lib/submission-service';
 import { currentUser } from './community-auth';
 import { assert, json, rows, statement, type CommunityEnv, type Database, type User } from './community-db';
+import { archiveScores } from './archive-scores';
 import { updateRankings } from './roundtable';
 
 export async function archiveRatings(env: CommunityEnv, url: URL) {
  const slug = url.searchParams.get('slug');
- if (!slug) return json({ pieces: await rows(env.DB!, `SELECT slug,SUM(rating*weight) AS points,SUM(rating*weight)*1.0/SUM(weight) AS score,COUNT(*) AS count FROM archive_ratings GROUP BY article_id`) });
+ if (!slug) return json({ pieces: await archiveScores(env.DB!) });
  const article = getArticleBySlug(slug); assert(article, 'Writing not found.', 404);
  const user = await currentUser(env, false);
  const own = user ? await statement(env.DB!, 'SELECT rating FROM archive_ratings WHERE article_id=? AND user_id=?', article.id, user.id).first<{rating:number}>() : null;
- const score = await statement(env.DB!, 'SELECT SUM(rating*weight)*1.0/SUM(weight) AS score,COUNT(*) AS count FROM archive_ratings WHERE article_id=?', article.id).first();
+ const score=(await archiveScores(env.DB!)).find(piece=>piece.id===article.id);
  return json({ ...score, rating: own?.rating ?? null, registered: !!user?.registration_id });
 }
 export async function rateArchive(env: CommunityEnv, user: User, data: Record<string, unknown>) {
@@ -39,8 +40,6 @@ export async function rateArchive(env: CommunityEnv, user: User, data: Record<st
  await updateRankings(db); return json({saved:true});
 }
 export async function topRated(db: Database) {
- return json({pieces:await rows(db,`SELECT id,title,byline,href,score,count,points FROM (
- SELECT id,public_title AS title,published_byline AS byline,'/read?id='||id AS href,score,review_count AS count,(SELECT SUM(rating*weight) FROM reviews WHERE piece_id=pieces.id) AS points FROM pieces WHERE status='accepted' AND moderation='approved' AND review_count>0
- UNION ALL SELECT r.article_id AS id,r.title,w.name AS byline,'/article/'||r.slug AS href,SUM(r.rating*r.weight)*1.0/SUM(r.weight) AS score,COUNT(*) AS count,SUM(r.rating*r.weight) AS points FROM archive_ratings r LEFT JOIN writer_rankings w ON w.writer_key=r.writer_key GROUP BY r.article_id
- ) ORDER BY points DESC,id LIMIT 100`)});
+ const current=await rows<{id:string;title:string;byline:string|null;href:string;score:number;count:number;points:number;historicalCount:number}>(db,`SELECT id,public_title AS title,published_byline AS byline,'/read?id='||id AS href,score,review_count AS count,(SELECT SUM(rating*weight) FROM reviews WHERE piece_id=pieces.id) AS points,0 AS historicalCount FROM pieces WHERE status='accepted' AND moderation='approved' AND review_count>0`);
+ return json({pieces:[...current,...(await archiveScores(db)).filter(piece=>piece.score!==null)].sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id)).slice(0,100)});
 }

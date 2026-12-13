@@ -12,8 +12,11 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 }).outputText, filename);
 const { getPublishedArticles } = require('../src/lib/articles.ts');
 const articles = getPublishedArticles();
+const {historicalRating}=require('../src/lib/historical-rating.ts');
 for (const article of articles) {
   const html = fs.readFileSync(path.join('out/article', `${article.slug}.html`), 'utf8');
+  const preserved=historicalRating(article.editorialRating);
+  if(preserved!==null){assert(html.includes('Historical rating:'), `Historical rating label missing from ${article.slug}`);assert(html.includes(preserved.toFixed(2)+'/10'), `Historical rating mapping missing from ${article.slug}`);}
   assert(html.includes('immersive-reader'), `Reader missing from ${article.slug}`);
   assert(html.includes('Book mode'), `Mode switch missing from ${article.slug}`);
   assert(html.includes('reader-discussion'), `Discussion destination missing from ${article.slug}`);

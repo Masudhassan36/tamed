@@ -1,4 +1,5 @@
 import { assert, json, rows, statement, type Database, type User } from './community-db';
+import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { ensureCommunitySchema } from './community-schema';
 export const PUBLICATION_REVIEWERS = 5;
 export const REVIEW_QUEUE_SIZE = 5;
@@ -25,11 +26,17 @@ export async function releaseReadyPieces(db: Database) {
 }
 export async function updateRankings(db: Database) {
  await ensureCommunitySchema(db);
+ const historical=JSON.stringify(getHistoricalRatings().filter(piece=>piece.rating!==null&&piece.writerKey));
  await db.batch([
+  statement(db,`INSERT INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points)
+   SELECT json_extract(value,'$.writerKey'),json_extract(value,'$.writerKey'),SUM(json_extract(value,'$.rating')),SUM(json_extract(value,'$.rating')),COUNT(*),0 FROM json_each(?) GROUP BY json_extract(value,'$.writerKey')
+   ON CONFLICT(writer_key) DO UPDATE SET legacy_points=excluded.legacy_points,legacy_total=excluded.legacy_total,legacy_count=excluded.legacy_count WHERE legacy_total IS NOT excluded.legacy_total OR legacy_count IS NOT excluded.legacy_count OR legacy_points IS NOT excluded.legacy_points`,historical),
+  statement(db,`WITH historical AS (SELECT json_extract(value,'$.writerKey') AS writer_key,SUM(json_extract(value,'$.rating')) AS total,COUNT(*) AS count FROM json_each(?) GROUP BY writer_key)
+   UPDATE writer_rankings SET legacy_points=COALESCE((SELECT total FROM historical h WHERE h.writer_key=writer_rankings.writer_key),0),legacy_total=COALESCE((SELECT total FROM historical h WHERE h.writer_key=writer_rankings.writer_key),0),legacy_count=0 WHERE NOT EXISTS(SELECT 1 FROM historical h WHERE h.writer_key=writer_rankings.writer_key) AND (legacy_total!=0 OR legacy_points!=0 OR legacy_count!=0)`,historical),
   db.prepare(`WITH votes AS (
    SELECT w.writer_key,r.rating,r.weight FROM writer_rankings w JOIN pieces p ON p.owner_id=w.user_id AND p.status='accepted' AND p.moderation='approved' JOIN reviews r ON r.piece_id=p.id
    UNION ALL SELECT writer_key,rating,weight FROM archive_ratings WHERE writer_key IS NOT NULL
-  ), totals AS (SELECT w.writer_key,COALESCE(SUM(v.rating*v.weight),0) AS total,SUM(v.rating*v.weight)*1.0/NULLIF(SUM(v.weight),0) AS mean FROM writer_rankings w LEFT JOIN votes v ON v.writer_key=w.writer_key GROUP BY w.writer_key)
+  ), totals AS (SELECT w.writer_key,w.legacy_total+COALESCE(SUM(v.rating*v.weight),0) AS total,(w.legacy_total+COALESCE(SUM(v.rating*v.weight),0))*1.0/NULLIF(w.legacy_count+COALESCE(SUM(v.weight),0),0) AS mean FROM writer_rankings w LEFT JOIN votes v ON v.writer_key=w.writer_key GROUP BY w.writer_key)
   UPDATE writer_rankings SET points=(SELECT total FROM totals WHERE totals.writer_key=writer_rankings.writer_key),average=(SELECT mean FROM totals WHERE totals.writer_key=writer_rankings.writer_key) WHERE points IS NOT (SELECT total FROM totals WHERE totals.writer_key=writer_rankings.writer_key) OR average IS NOT (SELECT mean FROM totals WHERE totals.writer_key=writer_rankings.writer_key)`),
   db.prepare(`WITH ranked AS (SELECT writer_key,ROW_NUMBER() OVER(ORDER BY points DESC,writer_key) AS position,COUNT(*) OVER() AS total FROM writer_rankings WHERE average IS NOT NULL)
   UPDATE writer_rankings SET rank=(SELECT position FROM ranked WHERE ranked.writer_key=writer_rankings.writer_key),untamed=COALESCE((SELECT position<=CAST((total+9)/10 AS INTEGER) FROM ranked WHERE ranked.writer_key=writer_rankings.writer_key),0)

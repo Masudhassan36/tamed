@@ -54,7 +54,7 @@ export default function Home() {
             <p className="eyebrow">From Issue {latestIssue} · {getFieldTitle(lead.field)}</p>
             <h2 id="issue-lead-title"><Link href={`/article/${lead.slug}`} prefetch={false}>{lead.title}</Link></h2>
             {lead.author && <p className="issue-lead-byline">By {lead.author}</p>}
-            <RatingBadge slug={lead.slug} />
+            <RatingBadge slug={lead.slug} rating={lead.editorialRating} />
             <Link className="text-link" href={`/article/${lead.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
           </div>
         </section>

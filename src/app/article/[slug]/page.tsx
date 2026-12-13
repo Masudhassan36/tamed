@@ -64,7 +64,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             {article.author && <span>By {article.author}</span>}
             {article.publishedAt && <time dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
             <span>Issue {article.issue}</span>
-            <RatingBadge slug={article.slug} />
+            <RatingBadge slug={article.slug} rating={article.editorialRating} />
           </div>
         </header>
         <figure className="article-cover image-frame">
