@@ -54,7 +54,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   return (
     <main className="article-page page-width">
       <Link className="back-link" href="/">← Back to the journal</Link>
-      <ImmersiveReader key={article.slug} slug={article.slug} title={article.title}>
+      <ImmersiveReader key={article.slug} slug={article.slug} title={article.title} coverImage={article.coverImage} imageAlt={article.imageAlt}>
       <article className="article-reader">
         <header className="article-header">
           <p className="eyebrow">{getFieldTitle(article.field)}</p>

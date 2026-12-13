@@ -23,7 +23,7 @@ process.env.GOOGLE_SCRIPT_URL = endpoint;
 (async () => {
   const worker = (await import('../.cloudflare/worker.mjs')).default;
   for (const streaming of [false, true]) {
-    const backend = createBackend();
+    const backend = createBackend({ accounts: true });
     let posts = 0;
     globalThis.fetch = async (url, options = {}) => {
       if (url === '/api/submissions' && !options.method && !streaming) return new Response(null, { status: 405 });
@@ -62,6 +62,7 @@ process.env.GOOGLE_SCRIPT_URL = endpoint;
       assert.deepEqual(await client.postUpload(finish), receipt, 'Lost-response retry must return the same receipt');
       assert.equal(backend.submissions.rows.length, countBefore + 1);
       assert.equal(backend.writers.rows[1][6], countBefore);
+      assert(backend.sheets.get('TAMED Writer Ownership').rows.some(row => row[0] === receipt.submissionId && row[1] === backend.credentials.bcwoId), 'Writer account ownership was not recorded');
       for (const [folderName, expected] of [['Manuscripts', manuscript], ['Cover Images', cover]]) {
         const folder = backend.root.children.find(item => item.name === folderName);
         const saved = folder.files.find(item => item.name.startsWith(receipt.submissionId));

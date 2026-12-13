@@ -4,6 +4,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const ts = require('typescript');
+const Module = require('node:module');
+const originalLoad = Module._load;
+Module._load = function(name, ...args) { return name === 'server-only' ? {} : originalLoad.call(this, name, ...args); };
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, filename);
@@ -24,6 +27,11 @@ for (const file of publicFiles) {
   assert.equal(hash(exported), hash(file), `Public asset changed: ${file}`);
 }
 const exportedFiles = walk('out');
+const browserScripts = exportedFiles.filter(file => file.endsWith('.js'));
+assert(browserScripts.reduce((bytes, file) => bytes + fs.statSync(file).size, 0) < 3_000_000, 'Manuscript archive may have entered browser JavaScript');
+assert(fs.existsSync('out/account.html') && fs.existsSync('out/login.html'), 'Writer account pages missing');
+assert(fs.readFileSync('out/login.html', 'utf8').includes('sign-in code'), 'Registration login form missing');
+assert(!fs.readFileSync('out/account.html', 'utf8').includes('Token hash'), 'Account backend data leaked into static HTML');
 assert(exportedFiles.length <= 20_000, 'Static export exceeds the free asset count');
 assert(exportedFiles.every(file => fs.statSync(file).size <= 25 * 1024 * 1024), 'An asset exceeds the free per-file size limit');
 const sectioned = fs.readFileSync('out/article/when-everyone-can-create-who-is-still-original-tmd-20261115-173345-4106.html', 'utf8');

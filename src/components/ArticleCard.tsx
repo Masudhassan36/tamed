@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { formatPublicationDate, type ArticleCardData } from "@/lib/articles";
+import type { ArticleCardData } from "@/lib/articles";
+import { formatPublicationDate } from '@/lib/publication-date';
 import RatingBadge from "@/components/RatingBadge";
 
 type ArticleCardProps = {

@@ -1,16 +1,16 @@
 export type ReadingPosition = { block: string; offset: number };
 
-export function textPoint(element: Element, offset: number): { node: Text; offset: number } | null {
+export function textPoint(element: Element, offset: number, allowEnd = false): { node: Text; offset: number } | null {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   let remaining = Math.max(0, offset);
   let last: Text | null = null;
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     last = node;
-    if (remaining < node.length) return { node, offset: remaining };
+    if (remaining < node.length || (allowEnd && remaining === node.length)) return { node, offset: remaining };
     remaining -= node.length;
   }
-  return last ? { node: last, offset: Math.max(0, last.length - 1) } : null;
+  return last ? { node: last, offset: allowEnd ? last.length : Math.max(0, last.length - 1) } : null;
 }
 
 export function positionRange(root: HTMLElement, position: ReadingPosition): Range | null {

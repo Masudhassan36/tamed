@@ -31,6 +31,7 @@ function doPost(e) {
     return json({success:false, code:"INVALID_REQUEST"});
   }
   if (!data || typeof data !== "object") return json({success:false, code:"INVALID_REQUEST"});
+  if (typeof data.action === "string" && data.action.indexOf("account") === 0 && typeof tamedAccountResponse === "function") return tamedAccountResponse(data);
   if (data.action === "verify") return verifyResponse(data);
   if (data.action === "listComments" || data.action === "addComment") return commentResponse(data);
   if (data.action === "getLikes" || data.action === "setLike") return likeResponse(data);
@@ -189,6 +190,7 @@ function likeResponse(data) {
         likes--;
       }
       SpreadsheetApp.flush();
+      if (data.liked && typeof tamedRecordActivity === "function") tamedRecordActivity(articleId, "like", "A verified reader liked your writing.");
     }
     return json({success:true, likes, liked:writing ? data.liked : Boolean(voteRow),
       commentSession:writing ? renewCommentSession(identity.session, identity.secret) : undefined});
@@ -269,6 +271,7 @@ function commentResponse(data) {
       sheet.appendRow([comment.id, articleId, "'" + comment.firstName, "'" + text, "'" + comment.createdAt]);
       SpreadsheetApp.flush();
       cache.put("comment:" + session.key, "1", 15);
+      if (typeof tamedRecordActivity === "function") tamedRecordActivity(articleId, "comment", firstAccountText(comment.firstName + ": " + text, 2100), comment.id, comment.createdAt);
       return json({success:true, comment, commentSession:renewCommentSession(session, secret)});
     } finally {
       lock.releaseLock();
@@ -415,6 +418,7 @@ function commitSubmission(sheet, writer, data, id, session) {
       row.getCell(1, 1).setNote(session.key);
       SpreadsheetApp.flush();
     }
+    if (typeof tamedRecordOwnership === "function") tamedRecordOwnership(id, data.bcwoId, data.verificationEmail);
     return {success:true, submissionId:id};
   } catch (error) {
     console.error(stage, error);

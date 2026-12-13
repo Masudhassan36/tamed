@@ -9,6 +9,7 @@ const links = [
   { label: "Submit", href: "/submit" },
   { label: "About", href: "/about" },
   { label: "Authors", href: "/authors" },
+  { label: "My TAMED", href: "/account" },
   { label: "5+", href: "/5-plus" },
   { label: "Archive", href: "/archive" },
   { label: "Contact", href: "/contact" },

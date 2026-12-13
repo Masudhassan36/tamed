@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./reader.css";
+@import "./account.css";
 
 :root {
   --paper: #fcfcfa;

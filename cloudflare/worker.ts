@@ -5,9 +5,13 @@ import * as likes from "../src/app/api/likes/route";
 import * as comments from "../src/app/api/comments/route";
 import { withCookies } from "./cookies";
 import { uploadPart } from "./upload-part";
+import * as account from "../src/app/api/account/route";
+import * as accountFile from "../src/app/api/account/file/route";
 
 type Route = { GET?: (request: Request) => Promise<Response>; POST?: (request: Request) => Promise<Response> };
 const routes: Record<string, Route> = {
+  "/api/account": account,
+  "/api/account/file": accountFile,
   "/api/submissions": submissions,
   "/api/verify-writer": verifyWriter,
   "/api/verify-bcwo": verifyBcwo,

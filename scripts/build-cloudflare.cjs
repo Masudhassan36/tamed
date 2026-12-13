@@ -5,6 +5,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const generated = path.join(root, '.cloudflare');
 fs.mkdirSync(generated, { recursive: true });
+fs.writeFileSync(path.join(generated, 'tamed-accounts-backend.gs'), fs.readFileSync(path.join(root, 'apps-script/tamed-submission.gs'), 'utf8') + '\n\n' + fs.readFileSync(path.join(root, 'apps-script/tamed-accounts.gs'), 'utf8'));
 
 // Build-time only: derive the API's public slug/ID lookup from the same journal
 // functions used by Next. Full manuscripts must never enter the Worker bundle.
@@ -12,11 +13,18 @@ const previousTs = require.extensions['.ts'];
 require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, filename);
+const originalLoad = require('node:module')._load;
+require('node:module')._load = function(name, ...args) { return name === 'server-only' ? {} : originalLoad.call(this, name, ...args); };
 const articles = require(path.join(root, 'src/lib/articles.ts')).getPublishedArticles();
+// This server-only lookup contains ratings/IDs, never unpublished text or contact details.
+const writerCatalog = require(path.join(root, 'src/lib/writer-catalog.ts')).createWriterCatalog();
+require('node:module')._load = originalLoad;
 require.extensions['.ts'] = previousTs;
 const entries = articles.map(({ slug, id }) => [slug, { id }]);
 if (new Set(entries.map(([slug]) => slug)).size !== entries.length) throw new Error('Duplicate published slugs');
 const lookup = path.join(generated, 'articles.ts');
+const catalogLookup = path.join(generated, 'writer-catalog.ts');
+fs.writeFileSync(catalogLookup, `const pieces = new Map(${JSON.stringify(writerCatalog.published)}); const ratings = new Map(${JSON.stringify(writerCatalog.ratings)}); export const getPublishedSummary = (id: string) => pieces.get(id); export const getPrivateRating = (id: string) => ratings.get(id) ?? null;\n`);
 fs.writeFileSync(lookup, `const articles = new Map<string, {id: string}>(${JSON.stringify(entries)});\nexport const getArticleBySlug = (slug: string) => articles.get(slug);\n`);
 
 async function bundle() {
@@ -26,7 +34,7 @@ async function bundle() {
     bundle: true, format: 'esm', platform: 'node', target: 'es2022', minify: true,
     external: ['node:async_hooks'],
     define: { 'process.env.NODE_ENV': '"production"' },
-    alias: { 'next/headers': path.join(root, 'cloudflare/cookies.ts'), '@/lib/articles': lookup },
+    alias: { 'next/headers': path.join(root, 'cloudflare/cookies.ts'), '@/lib/articles': lookup, '@/lib/writer-catalog': catalogLookup },
     plugins: [{ name: 'server-only-marker', setup(build) {
       build.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'empty-marker' }));
       build.onLoad({ filter: /.*/, namespace: 'empty-marker' }, () => ({ contents: '', loader: 'js' }));

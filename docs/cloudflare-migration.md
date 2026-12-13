@@ -1,5 +1,11 @@
 # Cloudflare migration
 
+## Cover, annotations and writer accounts
+
+See `writer-accounts.md` for the account backend activation required by this release. Public reading, cover pages, font/warm-paper settings and guest notes work independently of that step. Cloudflare uses the same branch/build commands; writer login cannot be enabled by changing Cloudflare settings alone.
+
+The account API is tested with isolated Google-service fixtures, including owner-only unpublished work/ratings/downloads and bounded library pages. It has not been activated in the shared production Apps Script by the agent. Do not treat a passing offline test as proof of live email delivery or Google write permissions.
+
 ## Reader integration — 13 December 2026
 
 The current main reader release is merged into this branch. All 277 published works, Issues 8 and 9, manuscript illustrations, and the existing static homepage remain present. Reader mode, settings, bookmarks and confirmed section links ship as static HTML and client JavaScript; they do not add the Next runtime to the API Worker.
@@ -14,7 +20,7 @@ After the Git push, keep the dashboard on `codex/cloudflare-migration`, `npm run
 
 No browser/dashboard automation is required. Run `node scripts/verify-live-submission.cjs https://tamed.bcwoinfo.workers.dev` for the safe backend-connectivity probe. It does not perform a real submission.
 
-Status: preview deployed at https://tamed.bcwoinfo.workers.dev, version `65e1f2ed-9ae3-4baa-b100-7801e203694a`, from commit `7573809`. Production remains on Vercel. **Do not switch DNS on the Workers Free plan: measured CPU exceeds its 10 ms allowance.**
+Historical baseline at the start of the migration: preview deployed at https://tamed.bcwoinfo.workers.dev, version `65e1f2ed-9ae3-4baa-b100-7801e203694a`, from commit `7573809`. Production remained on Vercel. That OpenNext version exceeded the free CPU allowance; later native-Worker builds must be checked separately before DNS cutover.
 
 ## Preview verification (12 December 2026, Bangladesh time)
 

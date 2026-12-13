@@ -2,55 +2,15 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { formatPublicationDate, type Article, type EditorialRating } from "@/lib/articles";
-
-const ratingPoints: Record<EditorialRating, number> = {
-  "2": 2, "2+": 2.5, "3": 3, "3+": 3.5,
-  "4": 4, "4+": 4.5, "5": 5, "5+": 5.5,
-};
-
-const authorAliases = new Map([
-  ["samiha", "Samiha"],
-  ["samiha mumtaj", "Samiha"],
-]);
+import type { Article } from "@/lib/articles";
+import { formatPublicationDate } from '@/lib/publication-date';
+import { rankAuthors } from '@/lib/author-ranking';
 
 export type AuthorWork = Pick<Article, "author" | "editorialRating" | "slug" | "title" | "publishedAt" | "issue">;
 
 export default function AuthorDirectory({ articles }: { articles: AuthorWork[] }) {
   const [query, setQuery] = useState("");
-  const authors = useMemo(() => {
-    const groups = new Map<string, AuthorWork[]>();
-    for (const article of articles) {
-      if (!article.author) continue;
-      const name = authorAliases.get(article.author.trim().toLowerCase()) ?? article.author;
-      groups.set(name, [...(groups.get(name) ?? []), article]);
-    }
-    const ranked = [...groups.entries()].map(([name, pieces]) => {
-      const ratings = pieces.flatMap(({ editorialRating }) => editorialRating ? [editorialRating] : []);
-      const total = ratings.reduce((sum, rating) => sum + ratingPoints[rating], 0);
-      return {
-        name,
-        pieces,
-        ratedCount: ratings.length,
-        total,
-        points: total - 2.5 * ratings.length,
-        fives: ratings.filter((rating) => rating === "5").length,
-        fourPluses: ratings.filter((rating) => rating === "4+").length,
-      };
-    }).sort((a, b) =>
-      Number(b.ratedCount > 0) - Number(a.ratedCount > 0) ||
-      b.points - a.points ||
-      b.total * a.ratedCount - a.total * b.ratedCount ||
-      b.fives - a.fives ||
-      b.fourPluses - a.fourPluses ||
-      a.name.localeCompare(b.name)
-    );
-    return ranked.map((author, index) => ({
-      ...author,
-      rank: author.ratedCount ? index + 1 : null,
-      average: author.ratedCount ? (author.total / author.ratedCount).toFixed(2) : null,
-    }));
-  }, [articles]);
+  const authors = useMemo(() => rankAuthors(articles), [articles]);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visibleAuthors = authors.filter(({ name, pieces }) =>
     name.toLocaleLowerCase().includes(normalizedQuery) ||
