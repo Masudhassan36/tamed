@@ -48667,6 +48667,8 @@
         "lineHeight": "1.2208333333333334"
       },
       {
+        "heading": 2,
+        "sectionId": "content-and-creativity",
         "runs": [
           {
             "text": "Making content is not the same as being creative",
@@ -48729,6 +48731,8 @@
         "lineHeight": "1.2208333333333334"
       },
       {
+        "heading": 2,
+        "sectionId": "let-ai-do-the-work",
         "runs": [
           {
             "text": "Let AI do the work it can do",
@@ -48791,6 +48795,8 @@
         "lineHeight": "1.2208333333333334"
       },
       {
+        "heading": 2,
+        "sectionId": "think-first-then-ask",
         "runs": [
           {
             "text": "Think first, then ask",
@@ -48853,6 +48859,8 @@
         "lineHeight": "1.2208333333333334"
       },
       {
+        "heading": 2,
+        "sectionId": "our-own-voice",
         "runs": [
           {
             "text": "Our own voice matters",

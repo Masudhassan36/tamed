@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArticleBody from "@/components/ArticleBody";
+import ImmersiveReader from "@/components/ImmersiveReader";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleComments from "@/components/ArticleComments";
 import ArticleLike from "@/components/ArticleLike";
@@ -53,6 +54,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   return (
     <main className="article-page page-width">
       <Link className="back-link" href="/">← Back to the journal</Link>
+      <ImmersiveReader key={article.slug} slug={article.slug} title={article.title}>
       <article className="article-reader">
         <header className="article-header">
           <p className="eyebrow">{getFieldTitle(article.field)}</p>
@@ -81,6 +83,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           </footer>
         )}
       </article>
+      </ImmersiveReader>
+      <div id="reader-discussion" />
       <ArticleLike key={`like-${article.slug}`} slug={article.slug} />
       <ArticleComments key={`comments-${article.slug}`} slug={article.slug} />
       <section className="related-section">
