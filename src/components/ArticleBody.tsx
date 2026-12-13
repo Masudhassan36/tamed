@@ -127,7 +127,7 @@ function reflowPdfProse(blocks: ManuscriptParagraph[]): ManuscriptParagraph[] {
   let active: ManuscriptParagraph | undefined;
   let previous: ManuscriptParagraph | undefined;
   for (const block of blocks) {
-    if (!block.sourceLine || block.table || block.separator || !block.runs.some((run) => run.text.trim())) {
+    if (block.heading || !block.sourceLine || block.table || block.separator || !block.runs.some((run) => run.text.trim())) {
       paragraphs.push(block);
       active = previous = undefined;
       continue;
@@ -184,6 +184,10 @@ export default function ArticleBody({ article }: ArticleBodyProps) {
 }
 
 function renderManuscriptParagraph(paragraph: ManuscriptParagraph, key: string): ReactNode {
+  if (paragraph.heading) {
+    const Heading = paragraph.heading === 3 ? "h3" : "h2";
+    return <Heading key={key} id={paragraph.sectionId} className="manuscript-heading">{renderRuns(paragraph.runs, key)}</Heading>;
+  }
   if (paragraph.table) return (
     <div className="manuscript-table-scroll" key={key}>
       <table className="manuscript-table"><tbody>

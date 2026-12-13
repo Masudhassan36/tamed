@@ -67,6 +67,9 @@ export interface Article {
 export type RichContentRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; verticalAlign?: "super" | "sub"; fontFamily?: string; fontSize?: number; color?: string };
 export type RichContentBlock = RichContentRun[];
 export type ManuscriptParagraph = {
+  /** Editorially confirmed section heading; never inferred from manuscript styling. */
+  heading?: 2 | 3;
+  sectionId?: string;
   runs: RichContentRun[];
   separator?: boolean;
   alignment?: "left" | "center" | "right" | "justify";
