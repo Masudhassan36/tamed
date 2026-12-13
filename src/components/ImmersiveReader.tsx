@@ -43,7 +43,7 @@ function loadSettings(): Settings {
   };
 }
 
-export default function ImmersiveReader({ slug, title, coverImage, imageAlt, children }: { slug: string; title: string; coverImage: string; imageAlt: string; children: ReactNode }) {
+export default function ImmersiveReader({ slug, title, coverImage, imageAlt, children, privateReading = false }: { slug: string; title: string; coverImage: string; imageAlt: string; children: ReactNode; privateReading?: boolean }) {
   const [settings, setSettings] = useState<Settings>({ ...defaults, mode: 'article' });
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState(0);
@@ -250,7 +250,7 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
           <p className="reader-label">CONTENTS</p>
           <nav aria-label="Writing sections">{sections.map((section) => <a href={`#${section.id}`} key={section.id} onClick={(event) => { event.preventDefault(); jump({ block: section.id, offset: 0 }); }}>{section.title}<span>↗</span></a>)}</nav>
           {sections.length === 1 && <p className="reader-panel-note">This piece is presented as one continuous work.</p>}
-          <div className="reader-bookmark-heading"><p className="reader-label">BOOKMARKS</p><button type="button" onClick={bookmark}>+ Save passage</button></div>
+          <div className="reader-bookmark-heading"><p className="reader-label">BOOKMARKS</p>{!privateReading && <button type="button" onClick={bookmark}>+ Save passage</button>}</div>
           <p className="reader-panel-note">Open Highlights & notes for your reading library. Earlier device bookmarks appear below.</p>
           {bookmarks.map((item, index) => <div className="reader-bookmark" key={`${item.position.block}-${item.position.offset}`}><button type="button" onClick={() => jump(item.position)}>{item.label}</button><button type="button" aria-label={`Remove bookmark ${index + 1}`} onClick={() => { const next = bookmarks.filter((_, i) => i !== index); setBookmarks(next); writeStored(`${storageKey}:bookmarks`, next); }}>×</button></div>)}
         </> : <>
@@ -279,11 +279,11 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
           {book && <span ref={tail} className="reader-tail" aria-hidden="true" />}
         </div>
       </div>
-      {ready && <ReadingLibrary slug={slug} title={title} root={content} onJump={point => jump(point)} getPosition={() => { savePosition(); return { ...anchor.current }; }} actions={libraryActions} />}
+      {ready && !privateReading && <ReadingLibrary slug={slug} title={title} root={content} onJump={point => jump(point)} getPosition={() => { savePosition(); return { ...anchor.current }; }} actions={libraryActions} />}
       {book && <footer className="reader-bottom">
         <div className="reader-page-controls"><button type="button" disabled={page === 0} onClick={() => turn(page - 1)}>← <span>Previous</span></button><p role="status" aria-live="polite">{page === 0 ? 'Cover' : `${columns === 2 ? 'Spread' : 'Page'} ${page} of ${pages - 1}`}<span> · {pages === 1 ? 100 : Math.round(page / (pages - 1) * 100)}%</span></p>{page === pages - 1 ? <button type="button" onClick={finish}>Finish reading ↗</button> : <button type="button" onClick={() => turn(page + 1)}><span>Next</span> →</button>}</div>
         <input aria-label="Reading progress" type="range" min="0" max={Math.max(0, pages - 1)} value={Math.min(page, pages - 1)} onChange={(event) => turn(Number(event.target.value))} />
-        <div className="reader-bottom-actions"><button type="button" onClick={bookmark}>+ Bookmark</button><button type="button" aria-pressed={quiet} onClick={() => setQuiet(!quiet)}>{quiet ? 'Show controls' : 'Quiet reading'}</button></div>
+        <div className="reader-bottom-actions">{!privateReading && <button type="button" onClick={bookmark}>+ Bookmark</button>}<button type="button" aria-pressed={quiet} onClick={() => setQuiet(!quiet)}>{quiet ? 'Show controls' : 'Quiet reading'}</button></div>
       </footer>}
       {book && quiet && !panel && <button type="button" className="reader-reveal" onClick={() => setQuiet(false)}>Show controls</button>}
       <span className="reader-sr-only" role="status">{notice}</span>

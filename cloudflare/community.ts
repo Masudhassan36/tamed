@@ -1,0 +1,66 @@
+import { withCookies } from './cookies';
+import { accountAction, library, profile, submitForReview } from './community-account';
+import { currentUser, googleConfig, googleLogin, logout, requireWriter, refreshLink } from './community-auth';
+import { assert, input, json, Problem, rows, statement, type CommunityEnv } from './community-db';
+import { assignedPiece, assign, authorStats, desk, publicPieces, rate, scoreStatements, updateRankings, ensureReviewRound } from './roundtable';
+import { social } from './community-social';
+import * as legacyFile from '../src/app/api/account/file/route';
+
+export async function community(request: Request, env: CommunityEnv): Promise<Response | null> {
+ const url = new URL(request.url), path = url.pathname.replace(/\/$/, '');
+ const owns = path.startsWith('/api/community') || path === '/api/auth/google';
+ const enabled = env.COMMUNITY_ENABLED === 'true';
+ if (!enabled && !owns) return null;
+ if (!enabled || !env.DB) return json({ error: 'Google accounts and the Roundtable are being set up. Public reading and existing submissions remain available.' }, 503);
+ if (!owns && !['/api/account', '/api/account/file', '/api/likes', '/api/comments'].includes(path)) return null;
+ try {
+  assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
+  const data = request.method === 'POST' ? await input(request, path === '/api/community/submit' ? 1100000 : 24000) : undefined;
+  if (path === '/api/auth/google') return await (data ? googleLogin(env, data) : googleConfig(env));
+  if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
+  if (path === '/api/community/rankings' && !data) return json({ writers: await rows(env.DB, 'SELECT writer_key AS id,name,rank,average,untamed FROM writer_rankings ORDER BY rank IS NULL,rank,name LIMIT 1000') });
+  if (path === '/api/likes' || path === '/api/comments') {
+   let user = await currentUser(env, false);
+   if (data && user && Date.now() - user.linked_at > 15 * 60000) user = await refreshLink(env, user);
+   return await social(env, user, path.endsWith('likes') ? 'likes' : 'comments', String(data?.article ?? url.searchParams.get('article') ?? ''), data);
+  }
+  if (path === '/api/account') {
+   if (data?.action === 'logout') return await logout(env);
+   const user = (await currentUser(env))!;
+   if (data) return await accountAction(env, user, data);
+   if (url.searchParams.has('article') || url.searchParams.has('library')) return await library(env, user, url.searchParams);
+   if (url.searchParams.has('activity')) return json({ activity: [], nextCursor: null });
+   return await profile(env, user);
+  }
+  if (path === '/api/account/file') {
+   const user = await requireWriter(env); assert(user.legacy_token, 'Your manuscript is temporarily unavailable.', 503);
+   const headers = new Headers(request.headers); headers.set('cookie', 'tamed-account-session=' + user.legacy_token);
+   return await withCookies(new Request(request.url, { headers }), () => legacyFile.GET(request));
+  }
+  if (path === '/api/community/my-rating' && !data) {
+   const user = await currentUser(env, false);
+   const vote = user ? await statement(env.DB, 'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?', url.searchParams.get('id'), user.id).first() : null;
+   return json({ rating: vote?.rating ?? null, registered: !!user?.registration_id });
+  }
+  const user = await requireWriter(env);
+  if (path === '/api/community/submit' && data) return await submitForReview(env, user, data);
+  if (path === '/api/community/stats' && !data) return await authorStats(env.DB, user, url.searchParams.get('id') || '');
+  if (path === '/api/community/desk' && !data) return json(await desk(env.DB, user));
+  if (path === '/api/community/review' && !data) return await assignedPiece(env.DB, user, url.searchParams.get('id') || '');
+  if (path === '/api/community/review' && data) return await rate(env.DB, user, data);
+  if (path === '/api/community/rate' && data) return await rate(env.DB, user, data, true);
+  if (path === '/api/community/more' && data) { await assign(env.DB, user, true); return json(await desk(env.DB, user)); }
+  return json({ error: 'Not found.' }, 404);
+ } catch (error) {
+  if (error instanceof Problem) return json({ error: error.message }, error.status);
+  return json({ error: 'TAMED could not complete that request. Please try again.' }, 503);
+ }
+}
+export async function repairRoundtable(env: CommunityEnv) {
+ if (env.COMMUNITY_ENABLED !== 'true' || !env.DB) return;
+ const pending = await rows<{ id: string }>(env.DB, "SELECT id FROM pieces WHERE status='pending' AND moderation='approved' AND (SELECT COUNT(*) FROM reviews WHERE piece_id=pieces.id)>=20 LIMIT 5");
+ for (const piece of pending) await env.DB.batch(scoreStatements(env.DB, piece.id));
+ await updateRankings(env.DB);
+ await ensureReviewRound(env.DB);
+ await env.DB.batch([statement(env.DB, 'DELETE FROM login_nonces WHERE expires<?', Date.now()), statement(env.DB, 'DELETE FROM sessions WHERE expires<?', Date.now())]);
+}

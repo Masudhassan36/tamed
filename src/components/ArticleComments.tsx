@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { PublishedComment } from "@/lib/submission-service";
+import Link from 'next/link';
+import UntamedBadge from './UntamedBadge';
 
 export default function ArticleComments({ slug }: { slug: string }) {
   const [comments, setComments] = useState<PublishedComment[] | null>(null);
@@ -45,7 +47,7 @@ export default function ArticleComments({ slug }: { slug: string }) {
       });
       const data = await response.json();
       if (!response.ok) {
-        if (data.verify) setRemembered(false);
+        if (data.verify || response.status === 401) setRemembered(false);
         setStatus(data.error ?? "Could not post your comment.");
         return;
       }
@@ -66,7 +68,7 @@ export default function ArticleComments({ slug }: { slug: string }) {
       {comments?.length ? (
         <ul className="article-comment-list">
           {comments.map((comment) => <li key={comment.id}>
-            <strong>{comment.firstName}</strong>{" "}
+            <strong>{comment.firstName}</strong>{!!comment.untamed && <UntamedBadge />}{" "}
             <time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}</time>
             <p>{comment.text}</p>
           </li>)}
@@ -74,13 +76,9 @@ export default function ArticleComments({ slug }: { slug: string }) {
       ) : comments && <p>No comments yet.</p>}
       {comments && (writing ? (
         <form className="article-comment-form" onSubmit={post}>
-          {!remembered && <>
-            <label>BCWO registration ID <input name="bcwoId" required maxLength={120} /></label>
-            <label>Registered email <input name="verificationEmail" type="email" required maxLength={254} /></label>
-            <p>Your first name will appear beside your comment.</p>
-          </>}
+          {!remembered && <p><Link href="/login">Continue with Google to comment ↗</Link></p>}
           <label>Comment <textarea name="text" required maxLength={2000} rows={4} /></label>
-          <button type="submit" className="button button-dark" disabled={posting}>{posting ? "Posting…" : "Post comment"}</button>
+          <button type="submit" className="button button-dark" disabled={posting || !remembered}>{posting ? "Posting…" : "Post comment"}</button>
         </form>
       ) : <button type="button" className="button button-light" onClick={() => setWriting(true)}>Leave a comment</button>)}
       <p role="status">{status}</p>

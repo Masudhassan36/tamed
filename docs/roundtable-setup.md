@@ -1,0 +1,117 @@
+# TAMED Roundtable: activation instructions
+
+This release was built without browser tabs or browser automation. The assistant has not created Google credentials, a live D1 database, changed Apps Script deployments, moved DNS, or deployed this release. Complete these manual steps before activating it. Existing Sheets submissions, originals in Drive, archive pages, comments and likes are retained.
+
+## Current rules
+
+- Google is the only new account login. Gmail/Google Workspace verified addresses link to an active BCWO registration automatically. Typing an email or registration ID does not authenticate anyone. Google may perform its own account security checks; TAMED sends no codes.
+- Readers can like, comment, highlight, bookmark and save notes. Active registered participants can submit and review. One registered identity cannot be claimed by two accounts. Ambiguous shared registration emails need editorial resolution.
+- Submissions start in **My TAMED → Submit a piece**. TXT (UTF-8) and DOCX only; manuscripts under 10 MB, original manuscript plus cover under 20 MB, converted text 30–150,000 characters. Original files use the established resumable Drive upload. The author checks a text-only anonymous preview and explicitly consents to peer review. The public cover is a compressed copy; the original cover remains in Drive. Document images, metadata, comments, hidden/deleted runs, hyperlinks and complex formatting are not published. Unusual DOCX layouts may need a cleaned TXT export.
+- Reviewers receive no author name, pen name, registration ID, original filename, original download link or cover. Review routes require a current assignment and active BCWO eligibility. Automatic checks reject the writer's known identifying strings and email addresses; authors must also inspect acknowledgements and contextual clues. Recognition of prose or screenshots cannot be prevented.
+- Five core assignments per weekly review round, renewed Thursday noon Bangladesh time (06:00 UTC). This is an assignment reset, **not a publication deadline**. Pending pieces can receive reviewers from later rounds. Coverage takes priority, with broad rating proximity and randomized mixing. Self, duplicate, declared conflict and reciprocal assignments are excluded. If no eligible work exists, the desk can have fewer than five.
+- Ratings are integers 1–10. One ballot per participant per piece. The Untamed ballot weight is two; other registered ballots have weight one. Every distinct person counts as **one** toward the publication requirement.
+- A piece publishes immediately at **20 distinct eligible ratings**, whatever its score. No Thursday release, score cutoff or low-score rejection. New registered readers may rate published pieces; existing voters may revise their rating. Scores and author averages update. Editors can hold work for plagiarism, abuse or privacy concerns; a low score alone does not hold work.
+- The displayed average uses the unrounded weighted mean, formatted to two decimals. Author-only graphs count people in each 1–10 bin, not vote weights. Private review feedback remains anonymous to the author. Public review feedback requires reviewer consent, an Untamed review weight and explicit editor approval.
+- The Untamed means the top `ceil(ranked writers / 10)`; 93 ranked writers means 10 badges. Current profile/comment badges follow current rankings; ballot eligibility/weight is snapshotted for each weekly round. Untamed reviewers can request one extra assignment at a time after completing the core five.
+- Writer averages are the average of published-piece scores, with equal weight per piece. Historical editorial scores are normalized by `(old numeric score / 5.5) × 10` for this combined writer average; the original old ratings remain unchanged in archive data. New community scores are actual weighted 1–10 averages, never converted into plus labels. Rankings sort by average, then total score, then stable writer key. No unpublished score changes public rank. This normalization is a migration policy, not retrospective community voting.
+- Pen names can change once per 21 days. Registered names come from BCWO and cannot be edited through the profile. Previously published bylines remain snapshots. Internal ownership never depends on pen-name matching.
+
+At 93 active reviewers, five assignments produce 465 potential ratings per week: enough for about 23 pieces at twenty raters each, before missing reviews/conflicts. Extra reviews or later rounds are needed for a larger submission volume. Twenty raters is a publication milestone, not a guaranteed turnaround time.
+
+## 1. Google setup — you do this
+
+In Google Cloud Console, choose/create the TAMED project, configure the Google Auth Platform branding/audience, and create a **Web application OAuth client** for Sign in with Google. Request only basic identity (name/email); no Drive or Gmail account access.
+
+Add each exact **Authorized JavaScript origin** where you will use TAMED, for example:
+
+- `https://www.tamed.online`
+- `https://tamed.online` if it serves the application
+- `https://tamed.bcwoinfo.workers.dev` if this is still your preview URL
+
+Use your actual Workers hostname if different. There is no redirect URI for this GIS popup button flow. Use a public production audience when ready; if Google is in testing mode, add your testing accounts. Copy the public client ID ending in `.apps.googleusercontent.com`. The client ID is not a secret. Never put a Google client secret in the site.
+
+## 2. Cloudflare D1 setup — terminal commands you run
+
+Use Node 24. Work in the repository root (the folder with `package.json`), not the `docs` folder. This release is prepared on branch `codex/tamed-roundtable`; keep the existing live branch selected until setup is complete.
+
+```powershell
+npm ci
+npx wrangler login
+npx wrangler d1 create tamed-community
+```
+
+Wrangler login may open your browser for you to authorize. The assistant will not do that. Alternatively use your own scoped Cloudflare API token through the documented Wrangler environment variable. Do not share tokens in chat.
+
+Copy the database UUID from the create output, then run with your real values:
+
+```powershell
+npm run community:configure -- --database-id YOUR_D1_UUID --google-client-id YOUR_CLIENT_ID.apps.googleusercontent.com
+npx wrangler d1 migrations apply tamed-community --remote
+npm run build:cloudflare
+npx wrangler d1 execute tamed-community --remote --file .cloudflare/seed-rankings.sql
+```
+
+The configure command edits only local `wrangler.jsonc`: binding `DB`, public Google client ID, `COMMUNITY_ENABLED=true`, and hourly maintenance. Apply the migration only to the new TAMED community database. The ranking seed contains public author names/scores only and preserves existing user links on repeat application. Rerun it after archive updates. Do not rerun a migration by pasting table-creation SQL over a populated database.
+
+## 3. Shared Apps Script bridge — you do this
+
+Generate one new random secret locally:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Keep the value private. Set the same value as:
+
+1. **Cloudflare Worker Settings → Variables and Secrets → Secret** named `TAMED_BRIDGE_SECRET` (or run `npx wrangler secret put TAMED_BRIDGE_SECRET`).
+2. **The verified TAMED Apps Script project → Project Settings → Script Properties** named `TAMED_BRIDGE_SECRET`.
+
+Keep the existing Cloudflare `GOOGLE_SCRIPT_URL` secret and verify it points to the TAMED submission deployment. This shared project has also hosted BCWO endpoints: **do not update a BCWO registration or final-round deployment**.
+
+After the build, `.cloudflare/tamed-accounts-backend.gs` is the combined backend. Replace the TAMED submission/account code with that combined file, or maintain the two source files separately. Do not include both combined and separate copies. Preserve unrelated project files and all spreadsheet/Drive content.
+
+Run `installTamedAccounts` once to ensure the account sheets exist. It sends no emails. Then **Deploy → Manage deployments → verify the TAMED deployment ID against `GOOGLE_SCRIPT_URL` → Edit → New version → Deploy**. Updating that existing deployment keeps the URL. Preserve execute-as-owner and public web-app endpoint access. The bridge authenticates Worker assertions with a short expiry and single-use nonce; raw email claims are rejected. Once the bridge secret is configured, old email-code login actions are disabled.
+
+## 4. Deploy after both sides are configured
+
+For Git-integrated Cloudflare builds, include the configured `wrangler.jsonc` in `codex/tamed-roundtable` and push that configuration before selecting this branch in the Cloudflare dashboard. The client ID/database UUID are public configuration; the bridge secret must stay in runtime secrets. Use:
+
+- Build: `npm run build:cloudflare`
+- Deploy: `npx wrangler deploy`
+- Root directory: leave empty for the repository root; do not type the placeholder “Repository root”.
+- Build variable `NODE_VERSION`: `24`.
+
+Or deploy yourself from this directory after setup:
+
+```powershell
+npm run deploy:cloudflare
+```
+
+The repository's default configuration leaves the community disabled until `community:configure` is run. Do not point production at this release before completing setup: Google sign-in and the profile submission form require the database and bridge. Do not remove the old production deployment or originals as part of activation.
+
+## 5. Manual checks after deployment
+
+You perform these in your own browser; no assistant browser tools are needed:
+
+1. A nonregistered Google account signs in, likes/comments on an old and a new piece, and saves a note. It cannot submit or review.
+2. A controlled active BCWO account signs in with its matching Google email. Its old submissions and saved library appear. Another account cannot fetch its private file, review or rating graph.
+3. Submit one real controlled TXT and one DOCX through the profile. Check paragraph/poetry line breaks, Bengali text, the anonymous preview and the cover-first reader. Confirm one original upload and one review copy after retry.
+4. Check assignment privacy, fonts, focus/fullscreen, warm paper, highlights and saved-note return links on your devices.
+5. The automated test suite checks the nineteen-to-twenty transition locally. Do not fabricate twenty live participants or live ratings merely to test it. Use a separate staging D1 database for a larger rehearsal.
+6. Inspect Cloudflare CPU/query usage and Apps Script response times before increasing traffic. A compact native Worker and D1 are used, but free-tier CPU and database quotas are finite; production load/headroom has not been verified by the local tests.
+
+## Editorial controls
+
+There is no public admin endpoint. Staff with Cloudflare database access can prepare an auditable SQL change locally:
+
+```powershell
+npm run community:editor -- hold-piece PIECE_UUID
+npm run community:editor -- restore-piece PIECE_UUID
+npm run community:editor -- approve-feedback ASSIGNMENT_UUID
+```
+
+Each command writes `.cloudflare/editor-action.sql` only. Read it, then use the printed `wrangler d1 execute ... --file` command to apply it. Feedback approval checks prior consent and Untamed review weight. Holding a piece blocks its private/public reading and publication without deleting its original file or review records. The assistant has not run any of these changes against production.
+
+## Local verification
+
+`npm run build:cloudflare` runs archive/upload regressions, native Worker tests, and the Roundtable integration suite against real local SQLite plus isolated Google fixtures. It verifies signed Google claims, nonce replay, bridge signatures, ownership, five assignments, 1–10 voting, the twenty-person publication boundary, live amendments, graphs, reader engagement and pen-name cooldown. No real emails, Google accounts, submissions, remote database writes or browser tabs are used by those checks.

@@ -36,13 +36,22 @@ function tamedAccountLimit(key, maximum, seconds) {
 function installTamedAccounts() {
   Object.keys(TAMED_ACCOUNT_SHEETS).forEach(tamedAccountSheet);
   tamedAccountSecret();
-  // Running this function once requests the email-send permission before users sign in.
-  Logger.log('TAMED account storage is ready. Remaining daily sign-in email quota: ' + MailApp.getRemainingDailyQuota());
+  Logger.log('TAMED account storage is ready. Google sign-in sends no email codes.');
 }
 function tamedAccountResponse(data) {
+  // likeResponse owns its lock. Authenticate this bridge before entering that handler.
+  if (data.action === 'accountGoogleLikes') {
+    const session = tamedAccountSession(data.token);
+    if (!session) return tamedAccountJson({ success: false, code: 'ACCOUNT_SESSION_EXPIRED' });
+    const identity = getCommentIdentity({ bcwoId: session.id, verificationEmail: session.email });
+    if (!identity.session) return tamedAccountJson({ success: false });
+    return likeResponse({ action: typeof data.liked === 'boolean' ? 'setLike' : 'getLikes', articleId: data.articleId, liked: data.liked, commentSession: renewCommentSession(identity.session, identity.secret) });
+  }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return tamedAccountJson({ success: false, code: 'ACCOUNT_RATE_LIMIT' });
   try {
+    if (data.action === 'accountGoogleBridge') return tamedGoogleBridge(data);
+    if (PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET') && ['accountStart', 'accountVerify'].includes(data.action)) return tamedAccountJson({ success: false, code: 'GOOGLE_SIGN_IN_REQUIRED' });
     if (data.action === 'accountStart') return tamedAccountStart(data);
     if (data.action === 'accountVerify') return tamedAccountVerify(data);
     const session = tamedAccountSession(data.token);
@@ -79,6 +88,34 @@ function tamedAccountResponse(data) {
     console.error('TAMED account service failed', error && error.name);
     return tamedAccountJson({ success: false, code: 'ACCOUNT_UNAVAILABLE' });
   } finally { lock.releaseLock(); }
+}
+
+/** Called only by the Worker after Google signature/audience/nonce verification. */
+function tamedGoogleBridge(data) {
+  const secret = PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET');
+  if (!secret || typeof data.email !== 'string' || data.email.length > 254 || !Number.isSafeInteger(data.timestamp) || Math.abs(Date.now() - data.timestamp) > 60000 || !/^[a-f0-9-]{36}$/.test(data.nonce || '') || !/^[a-f0-9]{64}$/.test(data.signature || '')) return tamedAccountJson({ success: false });
+  const expected = Array.from(Utilities.computeHmacSha256Signature(JSON.stringify([data.email, data.timestamp, data.nonce]), secret), value => ((value + 256) % 256).toString(16).padStart(2, '0')).join('');
+  let difference = 0; for (let i = 0; i < 64; i++) difference |= expected.charCodeAt(i) ^ data.signature.charCodeAt(i);
+  if (difference) return tamedAccountJson({ success: false });
+  const cache = CacheService.getScriptCache(), key = 'google-bridge:' + data.nonce;
+  if (cache.get(key)) return tamedAccountJson({ success: false });
+  cache.put(key, 'used', 120);
+  const spreadsheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const sheet = spreadsheet.getSheetByName(CONFIG.AUTHORIZED_SHEET);
+  if (!sheet) throw new Error('Writer register unavailable');
+  const records = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 6).getDisplayValues() : [];
+  const matches = records.filter(row => normalize(row[4]) === normalize(data.email) && (!normalize(row[5]) || normalize(row[5]) === 'active'));
+  if (!matches.length) return tamedAccountJson({ success: true, registered: false });
+  // Multiple distinct registrations sharing a mailbox need editorial resolution.
+  if (new Set(matches.map(row => normalize(row[0]))).size !== 1) return tamedAccountJson({ success: false, code: 'ACCOUNT_AMBIGUOUS' });
+  const writer = matches[0], email = normalize(data.email), registrationId = String(writer[0]);
+  let token = data.legacyToken, session = tamedAccountSession(token);
+  if (!session || normalize(session.id) !== normalize(registrationId) || normalize(session.email) !== email) {
+    token = Utilities.getUuid() + Utilities.getUuid();
+    tamedAccountSheet('sessions').appendRow([tamedAccountHash(token), tamedAccountOwner(registrationId, email), cellText(registrationId), cellText(email), Date.now() + 30 * 86400000, '']);
+    session = tamedAccountSession(token);
+  }
+  return tamedAccountJson({ success: true, registered: true, registrationId, name: String(writer[3]), token });
 }
 function tamedAccountStart(data) {
   const id = firstAccountText(data.registrationId, 121).trim();

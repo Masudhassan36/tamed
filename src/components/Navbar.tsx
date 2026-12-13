@@ -6,7 +6,8 @@ import { editorialCategories } from "@/lib/content";
 const links = [
   { label: "Home", href: "/" },
   { label: "The Ten", href: "/the-ten" },
-  { label: "Submit", href: "/submit" },
+  { label: "Submit", href: "/account#submit" },
+  { label: "Roundtable", href: "/roundtable" },
   { label: "About", href: "/about" },
   { label: "Authors", href: "/authors" },
   { label: "My TAMED", href: "/account" },

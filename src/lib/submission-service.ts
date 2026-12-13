@@ -16,7 +16,7 @@ export type ScriptResult = {
   liked?: boolean;
 };
 
-export type PublishedComment = { id: string; firstName: string; text: string; createdAt: string };
+export type PublishedComment = { id: string; firstName: string; text: string; createdAt: string; untamed?: boolean };
 
 export function writerRejection(result: ScriptResult) {
   switch (result.code) {

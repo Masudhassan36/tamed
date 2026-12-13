@@ -13,8 +13,8 @@ export default function AuthorsPage() {
       <header className="institution-header">
         <p className="eyebrow">The journal / Contributors</p>
         <h1>Authors</h1>
-        <p>Writers rank by total points across rated published pieces. Each piece earns its numerical rating minus 2.5 points. A plus adds half a point, so 4+ is a rating of 4.5 and earns 2 points.</p>
-        <p>Ties go to the higher average rating, then more 5 ratings, then more 4+ ratings, then alphabetical order. Writers without rated pieces appear last.</p>
+        <p>Roundtable writing is rated from 1 to 10. Writer averages update as published pieces receive new ratings. The top 10% of ranked writers belong to The Untamed.</p>
+        <p>Historical editorial ratings are normalized from the former 5.5-point maximum onto a ten-point scale for writer averages. Original editorial ratings remain in the archive. Community rankings sort by average, then total score; writers without rated pieces appear last.</p>
       </header>
       <AuthorDirectory articles={getPublishedArticles().map(({ author, editorialRating, slug, title, publishedAt, issue }) => ({ author, editorialRating, slug, title, publishedAt, issue }))} />
     </main>

@@ -1,0 +1,51 @@
+import { getArticleBySlug } from '@/lib/articles';
+import { callSubmissionScript } from '../src/lib/submission-service';
+import { assert, id, json, rows, statement, type CommunityEnv, type User } from './community-db';
+
+export async function social(env: CommunityEnv, user: User | null, kind: 'likes' | 'comments', slug: string, data?: Record<string, unknown>) {
+ const archive = getArticleBySlug(slug);
+ const piece = archive ? null : await statement(env.DB!, "SELECT id FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'", slug).first<{ id: string }>();
+ assert(archive || piece, 'Published writing not found.', 404);
+ const articleId = archive?.id || piece!.id, db = env.DB!;
+ if (data) assert(user, 'Sign in with Google to like and comment.', 401);
+ if (kind === 'likes') {
+  // Preserve existing registered-writer likes in Sheets; new reader likes live in D1.
+  let legacyCount = 0, legacyLiked = false;
+  const legacyWriter = !!archive && !!user?.registration_id;
+  if (archive) {
+   assert(env.GOOGLE_SCRIPT_URL, 'Likes are temporarily unavailable.', 503);
+   const result = await callSubmissionScript(env.GOOGLE_SCRIPT_URL, { action: legacyWriter ? 'accountGoogleLikes' : 'getLikes', articleId, ...(legacyWriter ? { token: user!.legacy_token, ...(data ? { liked: data.liked } : {}) } : {}) }, 12000);
+   assert(result.success && Number.isInteger(result.likes), 'Likes are temporarily unavailable.', 503);
+   legacyCount = result.likes!; legacyLiked = result.liked ?? false;
+  }
+  if (data) {
+   assert(typeof data.liked === 'boolean', 'Invalid like.');
+   // A reader who later registers keeps one vote: remove the migrated D1 vote.
+   if (legacyWriter || !data.liked) await statement(db, 'DELETE FROM likes WHERE article_id=? AND user_id=?', articleId, user!.id).run();
+   else await statement(db, 'INSERT OR IGNORE INTO likes(article_id,user_id,created_at) VALUES(?,?,?)', articleId, user!.id, new Date().toISOString()).run();
+   if (data.liked) await statement(db, `INSERT OR IGNORE INTO activity(id,owner_id,article_id,type,text,created_at) SELECT ?,user_id,?,'like','Someone appreciated your writing.',? FROM article_owners WHERE article_id=? AND user_id!=?`, `like:${articleId}:${user!.id}`, articleId, new Date().toISOString(), articleId, user!.id).run();
+  }
+  const total = await statement(db, 'SELECT COUNT(*) AS count,MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS liked FROM likes WHERE article_id=?', user?.id ?? '', articleId).first<{ count: number; liked: number | null }>();
+  return json({ likes: legacyCount + (total?.count || 0), liked: legacyLiked || !!total?.liked });
+ }
+ if (data) {
+  assert(typeof data.text === 'string' && data.text.trim().length > 0 && data.text.trim().length <= 2000, 'Write a comment of up to 2,000 characters.');
+  const recent = await statement(db, 'SELECT id FROM comments WHERE user_id=? AND created_at>? LIMIT 1', user!.id, new Date(Date.now() - 30000).toISOString()).first();
+  assert(!recent, 'Wait a moment before commenting again.', 429);
+  const commentId = id(), text = data.text.trim(), createdAt = new Date().toISOString();
+  await db.batch([
+   statement(db, 'INSERT INTO comments(id,article_id,user_id,text,created_at) VALUES(?,?,?,?,?)', commentId, articleId, user!.id, text, createdAt),
+   statement(db, `INSERT INTO activity(id,owner_id,article_id,type,text,created_at) SELECT ?,user_id,?,'comment',?,? FROM article_owners WHERE article_id=? AND user_id!=?`, commentId, articleId, text, createdAt, articleId, user!.id),
+  ]);
+  const badge = await statement(db, 'SELECT untamed FROM users WHERE id=?', user!.id).first<{ untamed: number }>();
+  return json({ comment: { id: commentId, firstName: user!.pen_name, text, createdAt, untamed: !!badge?.untamed } }, 201);
+ }
+ let oldComments: unknown[] = [];
+ if (archive) {
+  assert(env.GOOGLE_SCRIPT_URL, 'Comments are temporarily unavailable.', 503);
+  const result = await callSubmissionScript(env.GOOGLE_SCRIPT_URL, { action: 'listComments', articleId }, 12000);
+  assert(result.success && Array.isArray(result.comments), 'Comments are temporarily unavailable.', 503); oldComments = result.comments;
+ }
+ const comments = await rows(db, 'SELECT c.id,u.pen_name AS firstName,c.text,c.created_at AS createdAt,u.untamed FROM comments c JOIN users u ON u.id=c.user_id WHERE c.article_id=? ORDER BY c.created_at DESC LIMIT 100', articleId);
+ return json({ comments: [...oldComments, ...comments.reverse()], remembered: !!user });
+}

@@ -1,80 +1,9 @@
 "use client";
-
-import { useEffect, useState, type FormEvent } from "react";
-
-type LikeState = { likes: number; liked: boolean };
-
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 export default function ArticleLike({ slug }: { slug: string }) {
-  const [state, setState] = useState<LikeState | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [verificationRequired, setVerificationRequired] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`/api/likes?article=${encodeURIComponent(slug)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        setState(await response.json());
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("Likes are temporarily unavailable.");
-      });
-    return () => controller.abort();
-  }, [slug]);
-
-  async function toggle(credentials?: FormData) {
-    if (!state || pending) return;
-    setPending(true);
-    setError("");
-    try {
-      const response = await fetch("/api/likes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ article: slug, liked: !state.liked, ...Object.fromEntries(credentials ?? []) }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        if (data.verify) {
-          setVerificationRequired(true);
-          if (credentials) setError(data.error);
-          return;
-        }
-        throw new Error();
-      }
-      setState(data);
-      setVerificationRequired(false);
-      window.dispatchEvent(new Event("tamed-reader-verified"));
-    } catch {
-      setError("Could not update your like. Please try again.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  function verify(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void toggle(new FormData(event.currentTarget));
-  }
-
-  return (
-    <div className="article-like">
-      <button type="button" className="button button-light" aria-pressed={state?.liked ?? false}
-        disabled={!state || pending || verificationRequired} onClick={() => void toggle()}>
-        <span aria-hidden="true">{state?.liked ? "♥" : "♡"}</span>
-        Like
-      </button>
-      {state && <span role="status">{state.likes} {state.likes === 1 ? "like" : "likes"}</span>}
-      {verificationRequired && (
-        <form className="article-comment-form article-like-verification" onSubmit={verify}>
-          <p>Verify once to like and comment on this browser.</p>
-          <label>BCWO registration ID <input name="bcwoId" required maxLength={120} /></label>
-          <label>Registered email <input name="verificationEmail" type="email" required maxLength={254} /></label>
-          <button type="submit" className="button button-dark" disabled={pending}>Verify and update like</button>
-          <button type="button" onClick={() => { setVerificationRequired(false); setError(""); }}>Cancel</button>
-        </form>
-      )}
-      {error && <p role="status">{error}</p>}
-    </div>
-  );
+ const [state, setState] = useState<{ likes: number; liked: boolean } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [signIn, setSignIn] = useState(false);
+ useEffect(() => { const controller = new AbortController(); fetch('/api/likes?article=' + encodeURIComponent(slug), { signal: controller.signal, cache: 'no-store' }).then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.error); setState(result); }).catch(error => { if (!controller.signal.aborted) setMessage(error.message); }); return () => controller.abort(); }, [slug]);
+ async function toggle() { if (!state || busy) return; setBusy(true); try { const response = await fetch('/api/likes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ article: slug, liked: !state.liked }) }); const result = await response.json(); if (response.status === 401 || result.verify) { setSignIn(true); return; } if (!response.ok) throw new Error(result.error); setState(result); setMessage(''); } catch (error) { setMessage((error as Error).message); } finally { setBusy(false); } }
+ return <div className="article-like"><button className="button button-light" disabled={!state || busy} aria-pressed={state?.liked || false} onClick={toggle}><span aria-hidden="true">{state?.liked ? '♥' : '♡'}</span> Like</button>{state && <span role="status">{state.likes} {state.likes === 1 ? 'like' : 'likes'}</span>}{signIn && <Link href="/login">Continue with Google to like this piece ↗</Link>}<p role="status">{message}</p></div>;
 }

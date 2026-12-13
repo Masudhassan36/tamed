@@ -7,6 +7,9 @@ import { withCookies } from "./cookies";
 import { uploadPart } from "./upload-part";
 import * as account from "../src/app/api/account/route";
 import * as accountFile from "../src/app/api/account/file/route";
+import { community, repairRoundtable } from './community';
+import type { CommunityEnv } from './community-db';
+import { authenticatedUpload } from './community-upload';
 
 type Route = { GET?: (request: Request) => Promise<Response>; POST?: (request: Request) => Promise<Response> };
 const routes: Record<string, Route> = {
@@ -20,10 +23,17 @@ const routes: Record<string, Route> = {
 };
 
 const worker = {
-  async fetch(request: Request, env: { ASSETS: { fetch(request: Request): Promise<Response> } }) {
+  async fetch(request: Request, env: CommunityEnv & { ASSETS: { fetch(request: Request): Promise<Response> } }) {
     const pathname = new URL(request.url).pathname;
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     return withCookies(request, async () => {
+      const response = await community(request, env);
+      if (response) return response;
+      if (pathname.startsWith('/api/submissions') && request.method === 'POST') {
+        const authenticated = await authenticatedUpload(request, env);
+        if (authenticated instanceof Response) return authenticated;
+        request = authenticated;
+      }
       if (pathname === "/api/submissions" && request.method === "GET") return Response.json({ uploadTransport: "base64-stream", partBytes: 3_000_000 });
       if (pathname === "/api/submissions/part" && request.method === "POST") return uploadPart(request);
       const route = routes[pathname.replace(/\/$/, "")];
@@ -39,5 +49,6 @@ const worker = {
       }
     });
   },
+  async scheduled(_event: unknown, env: CommunityEnv) { await repairRoundtable(env); },
 };
 export default worker;

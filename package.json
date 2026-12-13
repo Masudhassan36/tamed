@@ -11,9 +11,14 @@
     "build:cloudflare": "npm run test:hosting && node scripts/build-cloudflare.cjs",
     "preview:cloudflare": "wrangler dev",
     "deploy:cloudflare": "wrangler deploy",
-    "test:cloudflare": "node scripts/verify-cloudflare.cjs"
+    "test:cloudflare": "node scripts/verify-cloudflare.cjs",
+    "test:roundtable": "node scripts/verify-roundtable.mjs",
+    "community:configure": "node scripts/configure-community.cjs",
+    "community:editor": "node scripts/roundtable-editor.cjs"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
+    "jose": "^6.3.1",
     "next": "16.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8"
@@ -23,11 +28,12 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@xmldom/xmldom": "^0.9.12",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
-    "esbuild": "0.28.2",
-    "wrangler": "4.173.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "4.173.1"
   }
 }

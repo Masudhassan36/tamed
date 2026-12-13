@@ -30,7 +30,7 @@ const exportedFiles = walk('out');
 const browserScripts = exportedFiles.filter(file => file.endsWith('.js'));
 assert(browserScripts.reduce((bytes, file) => bytes + fs.statSync(file).size, 0) < 3_000_000, 'Manuscript archive may have entered browser JavaScript');
 assert(fs.existsSync('out/account.html') && fs.existsSync('out/login.html'), 'Writer account pages missing');
-assert(fs.readFileSync('out/login.html', 'utf8').includes('sign-in code'), 'Registration login form missing');
+assert(fs.readFileSync('out/login.html', 'utf8').includes('Continue with Google'), 'Google account sign-in missing');
 assert(!fs.readFileSync('out/account.html', 'utf8').includes('Token hash'), 'Account backend data leaked into static HTML');
 assert(exportedFiles.length <= 20_000, 'Static export exceeds the free asset count');
 assert(exportedFiles.every(file => fs.statSync(file).size <= 25 * 1024 * 1024), 'An asset exceeds the free per-file size limit');

@@ -9,6 +9,10 @@ for (const streaming of ['0', '1']) {
 if (!process.exitCode) {
   const accounts = spawnSync(process.execPath, ['scripts/verify-accounts.cjs'], { stdio: 'inherit' });
   if (accounts.status !== 0) { process.exitCode = accounts.status ?? 1; return; }
+  const roundtable = spawnSync(process.execPath, ['scripts/verify-roundtable.mjs'], { stdio: 'inherit' });
+  if (roundtable.status !== 0) { process.exitCode = roundtable.status ?? 1; return; }
+  const manuscripts = spawnSync(process.execPath, ['scripts/verify-manuscript-import.mjs'], { stdio: 'inherit' });
+  if (manuscripts.status !== 0) { process.exitCode = manuscripts.status ?? 1; return; }
   const backend = spawnSync(process.execPath, ['scripts/verify-submission-e2e.cjs'], { stdio: 'inherit' });
   if (backend.status !== 0) { process.exitCode = backend.status ?? 1; return; }
   const client = spawnSync(process.execPath, ['scripts/verify-upload-client.cjs'], { stdio: 'inherit' });

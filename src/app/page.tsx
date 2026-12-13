@@ -6,6 +6,7 @@ import TenCard from "@/components/TenCard";
 import SectionTitle from "@/components/SectionTitle";
 import LiveDate from "@/components/LiveDate";
 import HomeJournal from "@/components/HomeJournal";
+import RoundtableCollection from '@/components/RoundtableCollection';
 import { getAlwaysRecommendedArticles, getFeaturedArticles, getFieldTitle, getLatestIssue, getPublishedArticles, toArticleCardData } from "@/lib/articles";
 import { theTen } from "@/lib/content";
 
@@ -46,6 +47,7 @@ export default function Home() {
         </div>
       </section>
 
+      <div className="page-width"><RoundtableCollection compact /></div>
       {lead && (
         <section className="issue-lead page-width" aria-labelledby="issue-lead-title">
           <Link className="image-frame issue-lead-image" href={`/article/${lead.slug}`} prefetch={false} aria-label={`Read ${lead.title}`}>
