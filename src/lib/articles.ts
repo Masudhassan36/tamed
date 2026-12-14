@@ -295,27 +295,9 @@ export function getArticlesByField(field: CategorySlug): Article[] {
   return getPublishedArticles().filter((article) => article.field === field).sort((a, b) => ratingWeight(b.editorialRating) - ratingWeight(a.editorialRating) || dateWeight(b.publishedAt) - dateWeight(a.publishedAt));
 }
 
-export function getFeaturedArticles(count = 8): Article[] {
-  const candidates = getPublishedArticles();
-  // Sample without replacement on each homepage request.
-  for (let index = candidates.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(Math.random() * (index + 1));
-    [candidates[index], candidates[other]] = [candidates[other], candidates[index]];
-  }
-  return candidates.slice(0, count);
-}
+export function getFeaturedArticles(count=8):Article[]{return [...getPublishedArticles()].sort((a,b)=>ratingWeight(b.editorialRating)-ratingWeight(a.editorialRating)||dateWeight(b.publishedAt)-dateWeight(a.publishedAt)).slice(0,count);}
 
-export function getAlwaysRecommendedArticles(): Article[] {
-  const articles = getPublishedArticles();
-  const topRated = articles
-    .filter((article) => article.issue === 2 && article.editorialRating !== null)
-    .sort((a, b) => ratingWeight(b.editorialRating) - ratingWeight(a.editorialRating))[0];
-  const writtenByOnu = articles.find((article) => article.author?.trim().toLocaleLowerCase() === "onu");
-  const exceptional = articles.filter((article) => article.issue >= 3 && article.editorialRating === "5+");
-  return [topRated, writtenByOnu, ...exceptional].filter(
-    (article, index, list): article is Article => Boolean(article) && list.findIndex((item) => item?.slug === article?.slug) === index,
-  );
-}
+export function getAlwaysRecommendedArticles():Article[]{return getFeaturedArticles(3);}
 
 export function getFieldTitle(field: CategorySlug): string {
   return findCategory(field)?.title ?? field;

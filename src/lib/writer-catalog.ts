@@ -16,7 +16,7 @@ export function createWriterCatalog() {
       const total=ratings.reduce((sum,rating)=>sum+rating,0);
       return {key:author.name,name:author.name,total,count:ratings.length,points:total,average:ratings.length?total/ratings.length:null};
     }),
-    historical: articles.map(article=>({id:article.id,slug:article.slug,title:article.title,byline:article.author,writerKey:rankById.get(article.id)?.name??null,rating:historicalRating(article.editorialRating)})),
+    historical: articles.map(article=>({id:article.id,slug:article.slug,title:article.title,byline:article.author,field:article.field,cover:article.coverImage,publishedAt:article.publishedAt,writerKey:rankById.get(article.id)?.name??null,rating:historicalRating(article.editorialRating)})),
     published: articles.map(({ id, slug, title, editorialRating, author }) => [id, { id, slug, title, rating: editorialRating, byline: author, rank: rankById.get(id) ?? null }] as const),
     ratings: (ratedRecords as { id: string; rating?: string | null }[]).flatMap(record => {
       const rating = record.rating?.match(/^[2-5](?:\+)?/)?.[0];

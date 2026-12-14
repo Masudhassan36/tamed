@@ -6,6 +6,7 @@ import ArticleBody from "@/components/ArticleBody";
 import ImmersiveReader from "@/components/ImmersiveReader";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleComments from "@/components/ArticleComments";
+import ReadingInterest from '@/components/ReadingInterest';
 import ArchiveRating from '@/components/ArchiveRating';
 import ArticleLike from "@/components/ArticleLike";
 import RatingBadge from "@/components/RatingBadge";
@@ -53,7 +54,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
   const isRemoteCover = /^https?:/.test(article.coverImage);
 
   return (
-    <main className="article-page page-width">
+    <main className="article-page page-width"><ReadingInterest article={article.slug}/>
       <Link className="back-link" href="/">← Back to the journal</Link>
       <ImmersiveReader key={article.slug} slug={article.slug} title={article.title} coverImage={article.coverImage} imageAlt={article.imageAlt}>
       <article className="article-reader">
@@ -64,7 +65,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             {article.author && <span>By {article.author}</span>}
             {article.publishedAt && <time dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
             <span>Issue {article.issue}</span>
-            <RatingBadge slug={article.slug} rating={article.editorialRating} />
+            <RatingBadge slug={article.slug} rating={article.editorialRating} detailed />
           </div>
         </header>
         <figure className="article-cover image-frame">

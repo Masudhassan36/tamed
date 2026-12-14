@@ -7,6 +7,8 @@ import { assignedPiece, assign, authorStats, desk, publicPieces, rate, releaseRe
 import { archiveRatings, rateArchive, topRated } from './archive-ratings';
 import { editorSql } from './ballot-role';
 import { ensureCommunitySchema } from './community-schema';
+import { readerFeed,recordReading } from './reader-feed';
+import { siteFeedback } from './site-feedback';
 import { social } from './community-social';
 import * as legacyFile from '../src/app/api/account/file/route';
 
@@ -23,6 +25,10 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   const data = request.method === 'POST' ? await input(request, path === '/api/community/submit' ? 1100000 : 24000) : undefined;
   if (path === '/api/auth/google') return await (data ? googleLogin(env, data) : googleConfig(env));
   if (path === '/api/auth/registration') { assert(data, 'Method not allowed.', 405); return await registrationLogin(request, env, data); }
+  if(path==='/api/community/feed')return await readerFeed(env,await currentUser(env,false),data,Number(url.searchParams.get('offset')||0));
+  if(path==='/api/community/reading'&&data)return await recordReading(env,await currentUser(env,false),data);
+  if(path==='/api/community/site-feedback')return await siteFeedback(request,env,await currentUser(env,false),data);
+  if(path==='/api/community/cover'&&!data){const item=await statement(env.DB,"SELECT cover_url FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'",url.searchParams.get('id')).first<{cover_url:string}>();const match=item?.cover_url.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);assert(match,'Cover not found.',404);return new Response(Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0)),{headers:{'content-type':match[1],'cache-control':'public, max-age=3600','x-content-type-options':'nosniff'}});}
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
   if (path === '/api/community/archive-ratings' && !data) return await archiveRatings(env, url);
   if (path === '/api/community/top-rated' && !data) return await topRated(env.DB);

@@ -12,6 +12,7 @@ const links = [
   { label: "My TAMED", href: "/account" },
   { label: "Top rated", href: "/top-rated" },
   { label: "Archive", href: "/archive" },
+  { label: "Feedback", href: "/feedback" },
   { label: "Contact", href: "/contact" },
 ];
 

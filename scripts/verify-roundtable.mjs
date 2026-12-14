@@ -372,4 +372,41 @@ execute("UPDATE pieces SET moderation='approved' WHERE id='first-piece'");
 await worker.scheduled({}, env);
 assert.equal((await request('/api/community/public?id=first-piece')).response.status, 200);
 assert.equal(get("SELECT COUNT(*) AS count FROM activity WHERE id='published:first-piece'").count, 1, 'Maintenance retries must not duplicate publication');
+
+// Public feeds never expose unpublished work or another reader's interests.
+assert.equal((await request('/api/community/feed')).body.signedIn,false);
+assert.equal((await request('/api/community/feed',{interests:['fiction']})).response.status,401);
+const feedSaved=await request('/api/community/feed',{interests:['fiction']},reader.cookie);
+assert.equal(feedSaved.response.status,200,JSON.stringify(feedSaved.body));assert.equal(feedSaved.body.signedIn,true);assert.deepEqual(feedSaved.body.interests,['fiction']);assert.equal(feedSaved.body.pieces.length,12);
+assert.equal(feedSaved.response.headers.get('cache-control'),'private, no-store');
+assert.deepEqual((await request('/api/community/feed',null,author.cookie)).body.interests,[]);
+assert.equal((await request('/api/community/feed',{interests:['secret-genre']},reader.cookie)).response.status,400);
+assert.equal((await request('/api/community/reading',{article:'editor-one'},reader.cookie)).response.status,404);
+assert.equal((await request('/api/community/reading',{article:archived.slug},reader.cookie)).response.status,200);
+assert.equal((await request('/api/community/reading',{article:archived.slug},reader.cookie)).response.status,200);
+assert.equal(get('SELECT COUNT(*) AS n FROM reading_history WHERE user_id=? AND article_id=?',reader.id,archivedId).n,1);
+for(const card of feedSaved.body.pieces){assert(!('public_text' in card));assert(!('feedback' in card));assert(!('email' in card));}
+assert.equal((await request('/api/community/archive-ratings?slug='+archived.slug)).body.blueCount,1,'A historical baseline does not invent a named editor');
+assert.equal((await request('/api/community/archive-ratings?slug='+archived.slug)).body.untamedCount,1,'A double-weight ballot is still one badge');
+const priorPrivate=await request('/api/comments?article=first-piece');assert.equal(priorPrivate.body.feedback.length,1,'Only the previously approved public review may remain visible');assert.equal(priorPrivate.body.feedback[0].firstName,'Pen Name 1');
+piece('public-feedback-piece');execute("UPDATE pieces SET status='accepted',cover_url=? WHERE id='public-feedback-piece'",'data:image/png;base64,iVBORw0KGgo=');
+for(const [i,voter] of [editors[0],reviewers[4],reviewers[5]].entries()){
+ execute('UPDATE users SET untamed=? WHERE id=?',i===1?1:0,voter.id);
+ const vote=await request('/api/community/rate',{pieceId:'public-feedback-piece',rating:8,feedback:'A constructive shared assessment of this writing.',publicConsent:true,shareFeedback:true},voter.cookie);assert.equal(vote.response.status,200,JSON.stringify(vote.body));
+}
+const shared=(await request('/api/comments?article=public-feedback-piece')).body.feedback;assert.equal(shared.length,3);assert.equal(shared[0].editor,1);assert.equal(shared[1].untamed,1);assert.equal(shared[2].untamed,0);assert(!JSON.stringify(shared).includes('@gmail.com'));
+const privateArchiveUser=user(601),publicArchiveUser=user(602);
+for(const [voter,share] of [[privateArchiveUser,false],[publicArchiveUser,true]])assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:8,feedback:'A thoughtful new response about this published piece.',shareFeedback:share},voter.cookie)).response.status,200);
+assert.equal(get('SELECT approved FROM rating_feedback WHERE article_id=? AND user_id=?',archivedId,privateArchiveUser.id).approved,0);
+assert.equal(get('SELECT approved FROM rating_feedback WHERE article_id=? AND user_id=?',archivedId,publicArchiveUser.id).approved,1);
+const cover=await worker.fetch(new Request('https://tamed.test/api/community/cover?id=public-feedback-piece'),env);assert.equal(cover.status,200);assert.equal(cover.headers.get('content-type'),'image/png');assert.equal((await request('/api/community/cover?id=editor-one')).response.status,404);
+// Guest suggestions are public, escaped by React, rate limited, and cannot forge roles.
+assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Please make finding new poetry even easier.'},'', 'https://attacker.test')).response.status,403);
+const suggestion=await request('/api/community/site-feedback',{name:'Guest Reader',target:'Both',message:'Please make finding new poetry even easier. <script>example</script>',editor:true});assert.equal(suggestion.response.status,200,JSON.stringify(suggestion.body));assert.equal(suggestion.body.items[0].name,'Guest Reader');assert(!('editor' in suggestion.body.items[0]));assert(!('user_id' in suggestion.body.items[0]));
+assert.equal((await request('/api/community/site-feedback',{name:'Spoofed Name',target:'BCWO',message:'Please publish more information about upcoming writing opportunities.'},reader.cookie)).body.items.find(item=>item.target==='BCWO').name,get('SELECT pen_name FROM users WHERE id=?',reader.id).pen_name);
+for(let i=0;i<3;i++)assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'})).response.status,200);
+assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'})).response.status,429);
+assert.equal((await request('/api/community/site-feedback?offset=-1')).response.status,400);
+console.log('PASS: private personalised feeds; interests and reading isolation; actual badge counts; explicit public feedback consent and role ordering; public covers; guest suggestions, CSRF and spam limits.');
+
 console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; Thursday publication; two editors at six; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

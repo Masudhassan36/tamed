@@ -118,3 +118,13 @@ Each command writes `.cloudflare/editor-action.sql` only. Read it, then use the 
 ## Local verification
 
 `npm run build:cloudflare` runs archive/upload regressions, native Worker tests, and the Roundtable integration suite against real local SQLite plus isolated Google fixtures. It verifies signed Google claims, nonce replay, bridge signatures, ownership, five assignments, 1–10 voting, the five-writer or two-editor Thursday publication boundaries, immutable ballots, archive voting, total-score rankings, both season ID formats, graphs, reader engagement and pen-name cooldown. No real emails, Google accounts, submissions, remote database writes or browser tabs are used by those checks.
+
+## Reading feed, paired scores and public feedback (December 2026)
+
+Signed-in readers see Your feed before Featured and Top rated. Explicit genre interests and each reader's own visible reading, likes and saved-passage article references influence ordering; private note text is never used or returned. Editorial scores receive additional recommendation weight. Anonymous readers keep the public journal. Personal responses use private, no-store caching.
+
+Previews show editorial + community mean (for example 8+7.8), plus distinct blue and green voter counts. Legacy editorial baselines retain their exact mapping without inventing reviewer identities. Full article views show community voter totals. Author ranks still use weighted total points and publication still follows the existing Thursday rules.
+
+New rating feedback is public only when the writer explicitly selects the publish-with-name checkbox. Existing consent/approval flags are preserved. The public Feedback section orders editors first, Untamed writers second; ordinary Comments follow. Removal requests go to tamed@bcwo.org; no self-service deletion endpoint is added.
+
+The /feedback page accepts public TAMED/BCWO suggestions from guests or signed-in readers. Signed-in posts use the account name; guest posts cannot claim verified badges. Same-origin checks, length limits and five posts per IP per hour apply. Contribution inquiries use tamed@bcwo.org. New tables are additive and initialise automatically.

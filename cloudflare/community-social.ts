@@ -1,3 +1,4 @@
+import { publicRatingFeedback } from './public-feedback';
 import { isEditorId } from '../src/lib/editor-role';
 import { getArticleBySlug } from '@/lib/articles';
 import { callSubmissionScript } from '../src/lib/submission-service';
@@ -24,6 +25,8 @@ export async function social(env: CommunityEnv, user: User | null, kind: 'likes'
    // A reader who later registers keeps one vote: remove the migrated D1 vote.
    if (legacyWriter || !data.liked) await statement(db, 'DELETE FROM likes WHERE article_id=? AND user_id=?', articleId, user!.id).run();
    else await statement(db, 'INSERT OR IGNORE INTO likes(article_id,user_id,created_at) VALUES(?,?,?)', articleId, user!.id, new Date().toISOString()).run();
+   if(data.liked)await statement(db,'INSERT OR IGNORE INTO reader_likes(user_id,article_id,created_at) VALUES(?,?,?)',user!.id,articleId,Date.now()).run();
+   else await statement(db,'DELETE FROM reader_likes WHERE user_id=? AND article_id=?',user!.id,articleId).run();
    if (data.liked) await statement(db, `INSERT OR IGNORE INTO activity(id,owner_id,article_id,type,text,created_at) SELECT ?,user_id,?,'like','Someone appreciated your writing.',? FROM article_owners WHERE article_id=? AND user_id!=?`, `like:${articleId}:${user!.id}`, articleId, new Date().toISOString(), articleId, user!.id).run();
   }
   const total = await statement(db, 'SELECT COUNT(*) AS count,MAX(CASE WHEN user_id=? THEN 1 ELSE 0 END) AS liked FROM likes WHERE article_id=?', user?.id ?? '', articleId).first<{ count: number; liked: number | null }>();
@@ -48,5 +51,5 @@ export async function social(env: CommunityEnv, user: User | null, kind: 'likes'
   assert(result.success && Array.isArray(result.comments), 'Comments are temporarily unavailable.', 503); oldComments = result.comments;
  }
  const comments = (await rows<{id:string;firstName:string;text:string;createdAt:string;untamed:number;registration_id:string|null;editor:number}>(db, 'SELECT c.id,u.pen_name AS firstName,c.text,c.created_at AS createdAt,u.untamed,u.registration_id,COALESCE((SELECT active FROM editor_links e WHERE e.user_id=u.id),0) AS editor FROM comments c JOIN users u ON u.id=c.user_id WHERE c.article_id=? ORDER BY c.created_at DESC LIMIT 100', articleId)).map(({registration_id,...comment})=>({...comment,editor:isEditorId(registration_id)||!!comment.editor}));
- return json({ comments: [...oldComments, ...comments.reverse()], remembered: !!user });
+ return json({feedback:await publicRatingFeedback(db,articleId,!!archive),comments:[...oldComments,...comments.reverse()],remembered:!!user});
 }

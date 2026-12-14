@@ -9,6 +9,8 @@ for (const streaming of ['0', '1']) {
 if (!process.exitCode) {
   const accounts = spawnSync(process.execPath, ['scripts/verify-accounts.cjs'], { stdio: 'inherit' });
   if (accounts.status !== 0) { process.exitCode = accounts.status ?? 1; return; }
+  const readingUI=spawnSync(process.execPath,['scripts/verify-reading-ui.cjs'],{stdio:'inherit'});
+  if(readingUI.status!==0){process.exitCode=readingUI.status??1;return;}
   const roundtable = spawnSync(process.execPath, ['scripts/verify-roundtable.mjs'], { stdio: 'inherit' });
   if (roundtable.status !== 0) { process.exitCode = roundtable.status ?? 1; return; }
   const manuscripts = spawnSync(process.execPath, ['scripts/verify-manuscript-import.mjs'], { stdio: 'inherit' });

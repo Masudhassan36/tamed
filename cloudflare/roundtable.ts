@@ -1,3 +1,4 @@
+import { publishedCards } from './published-cards';
 import { isEditorId } from '../src/lib/editor-role';
 import { ballotRole, editorSql } from './ballot-role';
 import { assert, json, rows, statement, type Database, type User } from './community-db';
@@ -102,7 +103,7 @@ export async function rate(db: Database,user:User,data:Record<string,unknown>,pu
  assert(publicPiece||(feedback.length>=20&&feedback.length<=2000),'Write constructive feedback of 20–2,000 characters.');
  const now=Date.now();
  const results=await db.batch([
-  statement(db,`INSERT OR IGNORE INTO reviews(piece_id,user_id,assignment_id,weight,rating,feedback,public_consent,created_at,updated_at) SELECT ?,?, ?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,?,?,?,?,? FROM users WHERE id=? AND registration_id IS NOT NULL`,piece.id,user.id,assignmentId,data.rating,feedback,data.publicConsent===true?1:0,now,now,user.id),
+  statement(db,`INSERT OR IGNORE INTO reviews(piece_id,user_id,assignment_id,weight,rating,feedback,public_consent,public_approved,created_at,updated_at) SELECT ?,?, ?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,?,?,?,?,?,? FROM users WHERE id=? AND registration_id IS NOT NULL`,piece.id,user.id,assignmentId,data.rating,feedback,data.publicConsent===true?1:0,data.shareFeedback===true&&data.publicConsent===true?1:0,now,now,user.id),
   ballotRole(db,'piece',piece.id,user.id),
   ...scoreStatements(db,piece.id),
  ]);
@@ -116,6 +117,6 @@ export async function authorStats(db:Database,user:User,pieceId:string){
  return json({...piece,distribution:await rows(db,`SELECT r.rating,COUNT(*) AS count FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=? AND COALESCE(b.editor,0)=0 GROUP BY r.rating ORDER BY r.rating`,pieceId),feedback:await rows(db,'SELECT feedback,rating FROM reviews WHERE piece_id=? AND LENGTH(feedback)>0 ORDER BY created_at',pieceId)});
 }
 export async function publicPieces(db:Database,pieceId?:string){
- if(pieceId){const piece=await statement(db,`SELECT id,public_title AS title,public_text AS text,cover_url AS cover,language,genre,score,review_count AS count,published_byline AS byline,published_at AS publishedAt,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'`,pieceId).first();assert(piece,'Writing not found.',404);const reviews=await rows(db,`SELECT r.feedback AS text,u.pen_name AS firstName,1 AS untamed,r.created_at AS timestamp FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.piece_id=? AND r.weight=2 AND r.public_consent=1 AND r.public_approved=1 AND LENGTH(r.feedback)>0 ORDER BY r.created_at LIMIT 100`,pieceId);return json({...piece,reviews});}
- return json({pieces:await rows(db,`SELECT id,public_title AS title,published_byline AS byline,score,review_count AS count,published_at AS publishedAt FROM pieces WHERE status='accepted' AND moderation='approved' ORDER BY published_at DESC LIMIT 100`)});
+ if(pieceId){const piece=await statement(db,`SELECT id,public_title AS title,public_text AS text,cover_url AS cover,language,genre,score,review_count AS count,published_byline AS byline,published_at AS publishedAt,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'`,pieceId).first();assert(piece,'Writing not found.',404);const reviews=await rows(db,`SELECT r.feedback AS text,u.pen_name AS firstName,1 AS untamed,r.created_at AS timestamp FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.piece_id=? AND r.weight=2 AND r.public_consent=1 AND r.public_approved=1 AND LENGTH(r.feedback)>0 ORDER BY r.created_at LIMIT 100`,pieceId);const card=(await publishedCards(db)).find(item=>item.id===pieceId);return json({...piece,...card,reviews});}
+ return json({pieces:await publishedCards(db)});
 }

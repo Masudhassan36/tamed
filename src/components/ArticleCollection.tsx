@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useCommunityRatings } from '@/lib/community-ratings';
+import {historicalRating} from '@/lib/historical-rating';
 import ArticleCard from "@/components/ArticleCard";
 import type { ArticleCardData } from "@/lib/articles";
 
@@ -13,12 +14,13 @@ export default function ArticleCollection({ articles, emptyMessage = "No works m
   const issues = Array.from(new Set(articles.map((article) => article.issue))).sort((a, b) => b - a);
   const {ratings}=useCommunityRatings();
   const visible = useMemo(() => {
-    const score=(slug:string)=>ratings.find(piece=>piece.slug===slug)?.points??-1;
+    const live=new Map(ratings.map(piece=>[piece.slug,piece.editorialScore]));
+    const score=(article:ArticleCardData)=>live.get(article.slug)??historicalRating(article.editorialRating)??-1;
     return articles
       .filter((article) => issue === "all" || article.issue === Number(issue))
       .sort((a, b) => sort === "latest"
         ? String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? ""))
-        : score(b.slug) - score(a.slug) || String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? "")));
+        : score(b) - score(a) || String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? "")));
   }, [articles, issue, sort, ratings]);
 
   return (

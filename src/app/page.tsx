@@ -1,3 +1,4 @@
+import PersonalFeed from '@/components/PersonalFeed';
 import Image from "next/image";
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
@@ -27,7 +28,7 @@ export default function Home() {
   const alwaysRecommended = getAlwaysRecommendedArticles();
 
   return (
-    <main className="journal-home">
+    <main className="journal-home"><PersonalFeed/>
       <section className="issue-masthead" aria-labelledby="hero-title">
         <div className="page-width">
           <div className="issue-imprint">
@@ -44,6 +45,8 @@ export default function Home() {
         </div>
       </section>
 
+      <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
+      <div className="page-width"><TopRated compact /></div>
       <div className="page-width"><RoundtableCollection compact /></div>
       {lead && (
         <section className="issue-lead page-width" aria-labelledby="issue-lead-title">
@@ -59,10 +62,6 @@ export default function Home() {
           </div>
         </section>
       )}
-
-      <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
-
-      <div className="page-width"><TopRated compact /></div>
 
       {alwaysRecommended.length > 0 && (
         <section className="editorial-section page-width always-read-section" aria-labelledby="always-read-heading">

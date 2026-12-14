@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import ScoreSummary from './ScoreSummary';
 import { roundtable } from '@/lib/roundtable-client';
-type Entry = { id: string; title: string; byline: string; score: number|null; count: number; editorialScore:number|null;editorialCount:number };
+type Entry = { id: string; title: string; byline: string; score: number|null; count: number; editorialScore:number|null;blueCount:number;untamedCount:number;editorialCount:number };
 export default function RoundtableCollection({ compact = false }: { compact?: boolean }) {
  const [items, setItems] = useState<Entry[]>([]), [message, setMessage] = useState('Loading the latest writing…');
  useEffect(() => { let active = true; roundtable<{ pieces: Entry[] }>('public').then(result => { if (active) { setItems(result.pieces); setMessage(''); } }).catch(error => { if (active) setMessage(error.message); }); return () => { active = false; }; }, []);

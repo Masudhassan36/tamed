@@ -3,7 +3,9 @@ import { getArticleBySlug } from '@/lib/articles';
 import { getPublishedSummary } from '@/lib/writer-catalog';
 import { callSubmissionScript } from '../src/lib/submission-service';
 import { currentUser } from './community-auth';
-import { assert, json, rows, statement, type CommunityEnv, type Database, type User } from './community-db';
+import { assert, json, statement, type CommunityEnv, type Database, type User } from './community-db';
+import { publishedCards } from './published-cards';
+import { editorialFirst } from '../src/lib/recommendation';
 import { ballotRole,editorSql } from './ballot-role';
 import { archiveScores } from './archive-scores';
 import { updateRankings } from './roundtable';
@@ -34,14 +36,16 @@ export async function rateArchive(env: CommunityEnv, user: User, data: Record<st
  }
  const previous = await statement(db,'SELECT rating FROM archive_ratings WHERE article_id=? AND user_id=?',article.id,user.id).first<{rating:number}>();
  if (previous) { assert(previous.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409); return json({saved:true,alreadyRated:true}); }
+ const feedback=typeof data.feedback==='string'?data.feedback.trim():'';
+ assert(feedback.length<=2000&&(!feedback||feedback.length>=20),'Write feedback of 20–2,000 characters.');
  const writerKey = summary.rank?.name ?? null;
  if (writerKey) await statement(db,'INSERT OR IGNORE INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,0,0,0,0)',writerKey,summary.byline||writerKey).run();
- await db.batch([statement(db,`INSERT OR IGNORE INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) SELECT ?,?,?,?,?,?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,? FROM users WHERE id=? AND registration_id IS NOT NULL`,article.id,user.id,writerKey,data.slug,summary.title,data.rating,Date.now(),user.id),ballotRole(db,'archive',article.id,user.id)]);
+ await db.batch([statement(db,`INSERT OR IGNORE INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) SELECT ?,?,?,?,?,?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,? FROM users WHERE id=? AND registration_id IS NOT NULL`,article.id,user.id,writerKey,data.slug,summary.title,data.rating,Date.now(),user.id),ballotRole(db,'archive',article.id,user.id),statement(db,'INSERT OR IGNORE INTO rating_feedback(article_id,user_id,text,public_consent,approved,created_at) VALUES(?,?,?,?,?,?)',article.id,user.id,feedback,data.shareFeedback===true?1:0,data.shareFeedback===true?1:0,Date.now())]);
  const saved=await statement(db,'SELECT rating FROM archive_ratings WHERE article_id=? AND user_id=?',article.id,user.id).first<{rating:number}>();
  assert(saved?.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);
  await updateRankings(db); return json({saved:true});
 }
 export async function topRated(db: Database) {
- const current=await rows<{id:string;title:string;byline:string|null;href:string;score:number;count:number;points:number;editorialScore:number|null;editorialCount:number}>(db,`SELECT id,public_title AS title,published_byline AS byline,'/read?id='||id AS href,score,review_count AS count,(SELECT SUM(rating*weight) FROM reviews WHERE piece_id=pieces.id) AS points,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE status='accepted' AND moderation='approved'`);
- return json({pieces:[...current,...(await archiveScores(db)).filter(piece=>piece.score!==null||piece.editorialScore!==null)].sort((a,b)=>b.points-a.points||a.id.localeCompare(b.id)).slice(0,100)});
+ const pieces=[...await publishedCards(db),...await archiveScores(db)].filter(piece=>piece.score!==null||piece.editorialScore!==null);
+ return json({pieces:pieces.sort(editorialFirst).slice(0,100)});
 }
