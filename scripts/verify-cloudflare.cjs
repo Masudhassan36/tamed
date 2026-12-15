@@ -11,6 +11,8 @@ if (!process.exitCode) {
   if (accounts.status !== 0) { process.exitCode = accounts.status ?? 1; return; }
   const readingUI=spawnSync(process.execPath,['scripts/verify-reading-ui.cjs'],{stdio:'inherit'});
   if(readingUI.status!==0){process.exitCode=readingUI.status??1;return;}
+  const shared=spawnSync(process.execPath,['scripts/verify-shared-appscript.cjs'],{stdio:'inherit'});
+  if(shared.status!==0){process.exitCode=shared.status??1;return;}
   const roundtable = spawnSync(process.execPath, ['scripts/verify-roundtable.mjs'], { stdio: 'inherit' });
   if (roundtable.status !== 0) { process.exitCode = roundtable.status ?? 1; return; }
   const manuscripts = spawnSync(process.execPath, ['scripts/verify-manuscript-import.mjs'], { stdio: 'inherit' });

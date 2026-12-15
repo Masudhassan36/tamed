@@ -68,7 +68,7 @@ module.exports = function createBackend(options = {}) {
   const context = vm.createContext({
     console,
     ContentService: { createTextOutput: text => ({ text, setMimeType() { return this; } }), MimeType: { JSON: 'application/json' } },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    LockService: { getScriptLock: () => {let held=false;return {tryLock(){held=true;return true;},waitLock(){held=true;},hasLock(){return held;},releaseLock(){held=false;}};} },
     SpreadsheetApp: { openById: () => spreadsheet, flush() {} },
     DriveApp: { getFolderById: id => folders.get(id) ?? root, createFolder: name => new Folder(name), getFileById: id => [...folders.values()].flatMap(folder => folder.files).find(file => file.id === id) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) }) },
@@ -76,7 +76,7 @@ module.exports = function createBackend(options = {}) {
     MailApp: { getRemainingDailyQuota: () => 100 - sent.length, sendEmail: message => sent.push(message) },
     Utilities: {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
-      computeDigest: (algorithm, text) => crypto.createHash(algorithm).update(text).digest(),
+      computeDigest: (algorithm, text) => Array.from(crypto.createHash(algorithm).update(text).digest()),
       computeHmacSha256Signature: (text, secret) => crypto.createHmac('sha256', secret).update(text).digest(),
       base64EncodeWebSafe: value => Buffer.from(value).toString('base64url'),
       base64Decode: text => Buffer.from(text, 'base64'), base64Encode: bytes => Buffer.from(bytes).toString('base64'), newBlob: blob,
@@ -86,6 +86,6 @@ module.exports = function createBackend(options = {}) {
     Session: { getScriptTimeZone: () => 'Asia/Dhaka' },
   });
   vm.runInContext(fs.readFileSync('apps-script/tamed-submission.gs', 'utf8'), context);
-  if (options.accounts) vm.runInContext(fs.readFileSync('apps-script/tamed-accounts.gs', 'utf8'), context);
+  if (options.accounts) { vm.runInContext(fs.readFileSync('apps-script/tamed-accounts.gs', 'utf8'), context); if(options.editorial!==false)vm.runInContext(fs.readFileSync('apps-script/tamed-editorial-update.gs','utf8'),context); }
   return { credentials, root, writers, submissions, sheets, sent, cache, context, post: data => JSON.parse(context.doPost({ postData: { contents: JSON.stringify(data) } }).text) };
 };

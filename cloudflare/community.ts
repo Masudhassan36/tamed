@@ -1,3 +1,4 @@
+import {privateNotifications} from './writer-notifications';
 import { syncSheets } from './sheet-sync';
 import { requireEditor,editorDesk,editorCopy } from './editor-desk';
 import { writerDownload,verifyCertificate } from './writer-downloads';
@@ -26,6 +27,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   await ensureCommunitySchema(env.DB);
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
   const data = request.method === 'POST' ? await input(request, ['/api/community/submit','/api/community/editor'].includes(path) ? 1100000 : 24000) : undefined;
+  if(path==='/api/community/notifications'){const owner=await currentUser(env);return json({activity:await privateNotifications(env.DB!,owner!)});}
   if(path==='/api/community/editor')return await editorDesk(env,await requireEditor(env),url,data);
   if(path==='/api/community/editor-copy'){const editor=await requireEditor(env);return await editorCopy(env,editor,url.searchParams.get('id')||'');}
   if(path==='/api/community/download'&&!data)return await writerDownload(env,await requireWriter(env),url);

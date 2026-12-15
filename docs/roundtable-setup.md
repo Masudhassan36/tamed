@@ -1,63 +1,78 @@
-# TAMED: editor publishing and writer collections
+# TAMED editorial update — pending submissions and Thursday issues
 
-## Current publication policy
+## Editorial workflow
 
-Editors control publication. There is no automatic minimum number of community or editor ratings. **My TAMED → Editor desk** offers:
+The editor inbox contains pending submissions only. Published, rejected and already scheduled pieces are filtered out before pagination. Deferred pieces have a separate pending view and return to the ready inbox after the upcoming issue's Thursday release.
 
-- **Approve for Thursday:** publish at the next Thursday noon in Bangladesh (06:00 UTC). Approvals after that week's cutoff wait for the following Thursday.
-- **Publish now:** explicit immediate publication.
-- **Reject submission:** keep the original private and remove the piece from public collections.
+Editors see the original writer name, registration ID(s) proved by ownership links or exact registration email, publication byline, existing votes, blue/green badge counts and all private peer/editor feedback. IDs are never guessed from names. Editor-only details are not included in the anonymous reader endpoints.
 
-The inbox lists all original spreadsheet submissions with pagination, including submissions whose authors have not opened a TAMED account. Published archive entries link to the existing article. Editors can download originals and prepare a checked public text and cover. The writer's original byline preference controls anonymity. Originals are preserved. Imported legacy originals are not placed in anonymous peer-review queues; writer-submitted anonymous copies retain their existing review flow.
+An editor may provide an immutable whole-number score from 1 to 10, feedback, both, or neither. Skipping an assessment never creates a vote or badge endorsement. Self-rating remains blocked. Feedback is sent privately to the author; public display requires explicit consent. Earlier ratings and their captured roles/weights remain unchanged.
 
-Editors must use an active Authorized Writers row whose ID is `ED-` followed by six digits. Both ID and email are verified. Same-email writer/editor linking preserves the primary writer identity and private library. An inactive or removed editor row revokes access on the next private editor action.
+The actions are:
 
-Each decision is audited in D1. A spreadsheet status failure does not undo a completed, audited publication decision. A later retry is safe. Verified source ownership from the private backend allows a writer to claim an editor-prepared piece when opening their profile; public pen names never establish ownership.
+- **Publish in issue X:** queue publication at the next Thursday noon Bangladesh time (06:00 UTC). This never publishes immediately, even if a stale client sends the old publish action. The writer receives an in-app notification with title, numbered issue and date.
+- **Keep pending for next issue:** defer the editorial decision. The piece does not qualify for automatic publication. Existing anonymous peer review can continue for writer-submitted review copies.
+- **Reject submission:** retain the original privately and remove the piece from the pending inbox.
 
-## Ratings and badge display
+Only editor-scheduled pieces release on Thursday. Ratings alone do not publish anything. Release dates and issue numbers are stored in D1, continuing after the archive's last issue. Save leases prevent two simultaneous editor decisions from overwriting one another. Existing valid Thursday approvals are backfilled into the release calendar.
 
-One immutable 1–10 rating per participant per piece; no self-rating. Editorial and community channels remain separate. Untamed ballots have double weight in community averages and totals, but represent one person. Author rank remains the sum of points; averages are informational. Historical records and the exact 3→5, 3+→6, 4→7, 4+→8, 5→9, 5+→10 mapping are preserved.
+## Writer notifications
 
-Previews show editorial + community average (for example `8+7.8`). Blue and green triangle groups show actual editor and Untamed voter counts; a neutral dot shows other community writers. Triangle runs are capped at five for readability while the number retains the full count. Legacy editorial baselines do not invent named editor votes.
+Scheduling, peer feedback, editor feedback, archive feedback and new article comments generate private in-app notifications. A writer is linked to a source only after the private registration backend proves ownership, or through the existing authenticated submission ownership. Original-source writers who have not opened TAMED yet see their notifications when they later claim their desk.
 
-## Feedback and spreadsheet records
+Private peer responses do not reveal reviewer IDs in author notifications. The editor can inspect identities in the protected desk. Profiles refresh notifications while open. A deletion from TAMED Discussions also removes the corresponding notification and feedback text while retaining its immutable rating.
 
-Site feedback requires an active registered writer/editor account. Google reader accounts and guests can read site feedback but cannot post it. Article comments retain the existing signed-in reader access. New rating feedback is public only with explicit publish-with-name consent; previous private reviews remain private.
+## Shared Apps Script — install an add-on, not a replacement Code.gs
 
-The Worker mirrors records through signed, expiring, single-use service assertions into these private worksheets:
+This project also serves Season 1. Preserve its Code.gs, SeasonOneFinal.gs/FinalRound.gs, certificates, properties, triggers and other files.
 
-- **TAMED Rating Ledger:** one row per ballot, with piece, title, registration ID, email, name, role at casting, score, weight and date. Original editorial baselines identify the reviewer as not recorded.
-- **TAMED Rating Totals:** editorial mean, weighted community mean, editor/Untamed/other voter counts and total points for each piece.
-- **TAMED Discussions:** new comments, site feedback and rating feedback; the Shared publicly column distinguishes private review text.
-- **TAMED Sync Index:** stable record IDs and permanent deletion markers. Keep this worksheet intact.
+1. Add a new Apps Script file named **TAMED_Editorial_Update** and paste `apps-script/tamed-editorial-update.gs` into it.
+2. At the beginning of the EXISTING `doPost(e)` function, add:
 
-Delete a comment/feedback row from **TAMED Discussions** to remove that text from TAMED. The next successful sync clears the site record and records a tombstone so later retries cannot recreate it. Removing feedback does not erase its rating. Existing legacy comments remain managed in the original **Comments** worksheet; their public list reads that sheet directly.
+```javascript
+const editorialResponse = tamedEditorialDispatch(e);
+if (editorialResponse !== null) return editorialResponse;
+```
 
-Records sync after writes, on discussion reads after a one-minute cooldown, and during five-minute maintenance. **Editor desk → Sync spreadsheet records** performs a bounded backfill. Repeated clicks are safe. Large backfills continue on subsequent maintenance runs. During an Apps Script outage, D1 retains pending records for retry; sheet deletion propagation waits for reconnection. Do not remove the Sync Index or use the immutable rating ledger as a discussion deletion control.
+If a tamedEditorialDispatch hook is already present, do not add it twice. Keep every existing line and route after those two lines, especially `final_access` and `final_submit`. Do not create a second doPost function.
 
-## Posters and Untamed certificates
+3. Save. Update the existing TAMED web-app deployment using **Deploy → Manage deployments → Edit → New version → Deploy**, keeping its URL and access settings.
 
-**My TAMED → Posters & certificates** offers PNG and self-contained SVG posters for the writer's own published pieces. Covers, bylines, current editorial/community scores, voter counts and current badge are rendered as a dated snapshot. Another account cannot download private writer artwork through that endpoint.
+No worksheet installer or new bridge secret is needed for this add-on. The private editorial API reports editorProtocol 2 after installation. The module defines no doGet, doPost, CONFIG or mail-sending function. It handles only its explicitly named editor actions; all other actions pass through unchanged.
 
-Current top-10% writers can download a signed Untamed certificate. The founder's supplied signature is embedded. Recognition records are immutable snapshots of the verified name, rank and points on the issue date. A public `/certificate?id=...` verification page exposes the certificate name, rank and issue date, never email or registration ID. Future ranking changes do not rewrite an issued recognition record.
+The generated `.cloudflare/tamed-accounts-backend.gs` is an internal combined build for a standalone TAMED install. Do not replace a shared live Code.gs with it. Use the additive file and hook above.
 
-The site credits **MD. MAHEDI HASAN ONU** as founder and developer on About and in the footer.
+## Worksheet audit
 
-## Required Apps Script update
+All 16 existing worksheets have a current dependency. Six internal tabs (Sync Index, Writer Ratings, Writer Activity, Writer Ownership, Reading Library and Account Sessions) were hidden through the connected Sheets API, with visibility verified by metadata readback. No worksheet or data was deleted:
 
-The Cloudflare database and OAuth settings already exist; no replacement database or new bridge secret is needed. New D1 tables are additive and initialise automatically.
+| Worksheet | Current dependency |
+| --- | --- |
+| Submissions | Original files, author ownership, editorial statuses and Season 1 source matching |
+| Authorized Writers | Writer/editor authentication and Season 1 eligibility |
+| Season 1 Published Pieces | Final-round owned-piece lookup and original rating format |
+| Season 1 Finalists | Official finalist identity lookup |
+| Season 1 Final Round | Selected pieces, receipts and finalist feedback |
+| TAMED Account Sessions | Apps Script bridge and private file/account access |
+| TAMED Writer Ownership | ID/email proof linking original submissions |
+| TAMED Reading Library | Older saved-passage compatibility and restoration |
+| TAMED Writer Activity | Earlier writer notifications and legacy engagement |
+| TAMED Writer Ratings | Older private editorial rating fallback |
+| Verified Likes | Existing registered-reader likes |
+| Comments | Existing legacy comments and deletion propagation |
+| TAMED Rating Ledger | Immutable ballot export, by whom and role/weight at casting |
+| TAMED Rating Totals | Per-piece editorial/community means, counts and points |
+| TAMED Discussions | Feedback/comment records and owner-controlled text removal |
+| TAMED Sync Index | Stable sync acknowledgements and permanent deletion markers |
 
-1. Build with `node scripts/build-cloudflare.cjs --api-only` or the full Cloudflare build. The combined Apps Script is `.cloudflare/tamed-accounts-backend.gs`.
-2. In the existing **TAMED** Apps Script project, replace `Code.gs` with the combined file. Keep existing Script Properties, including `TAMED_BRIDGE_SECRET`, and preserve all Sheets/Drive content. Do not add both the combined and separate source copies.
-3. Save and run `installTamedAccounts` once. This creates missing worksheets and sends no emails.
-4. **Deploy → Manage deployments → select the existing TAMED web-app deployment → Edit → New version → Deploy.** Keep its URL and access settings. Do not update a BCWO deployment sharing the project.
-5. The deployment's `?action=accountHealth` should report `bridgeProtocol:2`, `editorProtocol:1` and `sheetSyncProtocol:1`.
-6. Sign in with an authorised editor ID and use **Editor desk → Sync spreadsheet records** to start the backfill.
+Empty-looking compatibility tabs are still referenced; deleting them would break or recreate legacy storage. This update adds no Google worksheets. New D1 tables are additive and initialise automatically.
 
-Until this deployment is updated, editor inbox and spreadsheet operations report that setup is needed; private access is never bypassed. The older email-only backend also cannot resolve multiple registration IDs sharing an email. The combined update resolves that earlier account-specific issue.
+## Preserved behavior
+
+Both seasons retain writer access. Untamed votes have double weight in community averages and totals but represent one person. Author rank remains based on total points; averages remain informational. Original editorial scores keep the exact 3→5, 3+→6, 4→7, 4+→8, 5→9, 5+→10 conversion. Originals in Drive and every published archive manuscript are preserved. Posters, the refined-signature certificates and certificate verification remain available.
 
 ## Verification
 
-`npm run build:cloudflare` exercises actual Apps Script with local Google-service fixtures and actual SQLite. Checks cover editor-only inbox and file access, zero-vote scheduled/immediate publication, rejection, audited decisions, private ownership claims, signed spreadsheet sync, deletion tombstones and retries, registered-only suggestions, certificate eligibility, poster ownership, exact historical ratings, upload byte integrity and all existing account/library boundaries. No live votes, fake public posts or emails are created for tests.
+The full build tests actual SQLite, the actual Apps Script account/editor code with local Google-service fixtures, and an unchanged copy of the real Season 1 final-round function. Cases cover pending-only lists, author IDs and reviewer privacy, all optional-assessment combinations, Thursday-only numbered issues, holds, rejection, save contention, writer notifications and cross-account isolation, worksheet deletion tombstones, uploads and accounts, certificate/poster access, finalist access/selection/feedback/receipt retries and unchanged rating formats. No test creates live votes, selections, posts or emails.
 
-The static-export verifier checks all 277 article readers and every public asset byte for byte. New routes include `/feedback` and `/certificate`. No browser tabs are required for build or terminal verification.
+Static-export checks preserve every archive reader and all public assets byte for byte. All browser and deployment checks can be performed without opening tabs.

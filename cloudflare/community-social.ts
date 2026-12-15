@@ -1,3 +1,5 @@
+import {feedbackNotification} from './writer-notifications';
+import {getPublishedSummary} from '@/lib/writer-catalog';
 import { publicRatingFeedback } from './public-feedback';
 import { isEditorId } from '../src/lib/editor-role';
 import { getArticleBySlug } from '@/lib/articles';
@@ -39,8 +41,9 @@ export async function social(env: CommunityEnv, user: User | null, kind: 'likes'
   const commentId = id(), text = data.text.trim(), createdAt = new Date().toISOString();
   await db.batch([
    statement(db, 'INSERT INTO comments(id,article_id,user_id,text,created_at) VALUES(?,?,?,?,?)', commentId, articleId, user!.id, text, createdAt),
-   statement(db, `INSERT INTO activity(id,owner_id,article_id,type,text,created_at) SELECT ?,user_id,?,'comment',?,? FROM article_owners WHERE article_id=? AND user_id!=?`, commentId, articleId, text, createdAt, articleId, user!.id),
   ]);
+  const archived=getPublishedSummary(articleId),metadata=await statement(db,'SELECT submission_id AS source,public_title AS title,owner_id AS owner FROM pieces WHERE id=?',articleId).first<{source:string;title:string;owner:string}>();
+  const owner=await statement(db,'SELECT user_id FROM article_owners WHERE article_id=?',articleId).first<{user_id:string}>();if(metadata||archived)await feedbackNotification(db,{id:articleId,source:metadata?.source||articleId,title:metadata?.title||archived!.title,owner:metadata?.owner||owner?.user_id||''},user!,text,'comment:'+commentId,'comment');
   const badge = await statement(db, 'SELECT untamed FROM users WHERE id=?', user!.id).first<{ untamed: number }>();
   return json({ comment: { id: commentId, firstName: user!.pen_name, text, createdAt, untamed: !!badge?.untamed,editor:isEditorId(user!.registration_id)||!!user!.editor } }, 201);
  }

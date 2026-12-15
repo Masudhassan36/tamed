@@ -6,11 +6,11 @@ export type Annotation = {
 };
 export type OwnedWork = { id: string; title: string; status: string; submittedAt: string; hasManuscript?: boolean; rating?: string | null; slug?: string; byline?: string | null };
 export type WriterRank = { name: string; rank: number | null; points: number; average: string | null; pieces: number };
-export type WriterActivity = { id: string; articleId: string; type: 'like' | 'comment' | 'publication'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
+export type WriterActivity = { id: string; articleId: string; type: 'like' | 'comment' | 'publication' | 'schedule' | 'feedback'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
 export type AccountProfile = {
   registered?: boolean; editor?:boolean; penName?: string; penChangedAt?: number; untamed?: boolean; linkPending?: boolean;
   communityRank?: { rank: number | null; points: number; average: number | null; untamed: number } | null;
-  communityWorks?: { blueCount?:number;untamedCount?:number;editorialNote?:string; id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }[];
+  communityWorks?: { scheduledIssue?:number|null;scheduledFor?:number|null;blueCount?:number;untamedCount?:number;editorialNote?:string; id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }[];
   comments?: { id: string; articleId: string; text: string; createdAt: string; href: string }[];
   name: string; registrationId: string; email: string; works: OwnedWork[];
   annotations: Annotation[]; ranks: WriterRank[]; activity: WriterActivity[];

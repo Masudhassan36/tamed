@@ -1,45 +1,66 @@
-import { syncSheets } from './sheet-sync';
-import { callSubmissionScript } from '../src/lib/submission-service';
-import { getPublishedSummary } from '@/lib/writer-catalog';
-import { requireWriter } from './community-auth';
-import { isEditorId } from '../src/lib/editor-role';
-import { assert,hash,id,json,rows,statement,type CommunityEnv,type User } from './community-db';
-import { ensureReviewRound,updateRankings,scoreStatements } from './roundtable';
-type Source={id:string;title:string;name:string;email:string;byline:string;genre:string;language:string;status:string;hasManuscript:boolean;hasCover:boolean;submittedAt:string};
+import {syncSheets} from './sheet-sync';
+import {callSubmissionScript} from '../src/lib/submission-service';
+import {getPublishedSummary,getHistoricalRatings} from '@/lib/writer-catalog';
+import {requireWriter} from './community-auth';
+import {isEditorId} from '../src/lib/editor-role';
+import {ballotRole} from './ballot-role';
+import {assert,hash,id,json,rows,statement,type CommunityEnv,type User} from './community-db';
+import {ensureReviewRound,updateRankings,scoreStatements} from './roundtable';
+import {issueForDecision,scheduleNotification,thursdayBoundary} from './editorial-calendar';
+import {feedbackNotification} from './writer-notifications';
+type Source={id:string;title:string;name:string;email:string;registrationId?:string;registrationIds?:string[];byline:string;genre:string;language:string;status:string;hasManuscript:boolean;hasCover:boolean;submittedAt:string};
+type Piece={id:string;owner_id:string;public_text:string;cover_url:string;status:string};
 export async function requireEditor(env:CommunityEnv){const user=await requireWriter(env);assert(isEditorId(user.registration_id)||!!user.editor,'This desk is for authorised editors.',403);return user;}
 async function editorToken(env:CommunityEnv,user:User){if(isEditorId(user.registration_id))return user.legacy_token;const linked=await statement(env.DB!,'SELECT legacy_token FROM editor_links WHERE user_id=? AND active=1',user.id).first<{legacy_token:string}>();assert(linked,'Reconnect your editor ID.',403);return linked.legacy_token;}
-async function backend<T>(env:CommunityEnv,user:User,action:string,data:object={}){const result=await callSubmissionScript(env.GOOGLE_SCRIPT_URL!,{...data,action,token:await editorToken(env,user)},30000) as unknown as T&{success:boolean;editorProtocol:number};assert(result.success&&result.editorProtocol===1,'The editor desk needs its setup update. Contact tamed@bcwo.org.',503);return result;}
+async function backend<T>(env:CommunityEnv,user:User,action:string,data:object={}){const result=await callSubmissionScript(env.GOOGLE_SCRIPT_URL!,{...data,action,token:await editorToken(env,user)},30000) as unknown as T&{success:boolean;editorProtocol:number};assert(result.success&&result.editorProtocol===2,'The updated editor desk is awaiting activation. Contact tamed@bcwo.org.',503);return result;}
 export async function editorDesk(env:CommunityEnv,user:User,url:URL,data?:Record<string,unknown>){
  const db=env.DB!;
- if(!data){const offset=Number(url.searchParams.get('offset')||0);assert(Number.isSafeInteger(offset)&&offset>=0,'Invalid page.');const result=await backend<{submissions:Source[];nextOffset:number|null;total:number}>(env,user,'accountEditorList',{offset});const local=await rows<{source:string;id:string;status:string;decision:string|null}>(db,'SELECT p.submission_id AS source,p.id,p.status,d.decision FROM pieces p LEFT JOIN editor_decisions d ON d.piece_id=p.id');const byId=new Map(local.map(piece=>[piece.source,piece]));return json({...result,submissions:result.submissions.map(source=>({...source,community:byId.get(source.id)||null,published:getPublishedSummary(source.id)?.slug||null}))});}
+ if(!data){
+  const offset=Number(url.searchParams.get('offset')||0),held=url.searchParams.get('held')==='1';assert(Number.isSafeInteger(offset)&&offset>=0,'Invalid page.');
+  const local=await rows<{source:string;id:string;status:string;decision:string|null;revisit_at:number|null}>(db,'SELECT p.submission_id AS source,p.id,p.status,d.decision,h.revisit_at FROM pieces p LEFT JOIN editor_decisions d ON d.piece_id=p.id LEFT JOIN editor_holds h ON h.piece_id=p.id');
+  const exclude=[...getHistoricalRatings().map(piece=>piece.id),...local.filter(piece=>piece.status==='accepted'||piece.status==='rejected'||piece.decision==='schedule'||(held?!piece.revisit_at||piece.revisit_at<=Date.now():piece.revisit_at&&piece.revisit_at>Date.now())).map(piece=>piece.source)];
+  const result=await backend<{submissions:Source[];nextOffset:number|null;total:number}>(env,user,'accountEditorList',{offset,exclude:[...new Set(exclude)],...(held?{include:local.filter(piece=>piece.status==='pending'&&piece.revisit_at&&piece.revisit_at>Date.now()).map(piece=>piece.source)}:{})});const byId=new Map(local.map(piece=>[piece.source,piece]));
+  const nextIssue=await issueForDecision(db);return json({...result,heldCount:local.filter(piece=>piece.status==='pending'&&piece.revisit_at&&piece.revisit_at>Date.now()).length,nextIssue,submissions:result.submissions.map(source=>({...source,community:byId.get(source.id)||null,published:null}))});
+ }
  if(data.action==='sync'){const synced=await syncSheets(env,true),pending=await statement(db,"SELECT value FROM integration_state WHERE key='sheets-pending'").first<{value:string}>();return json({synced,remaining:Number(pending?.value||0)});}
  assert(typeof data.id==='string'&&data.id.length<=150,'Choose a submission.');
  if(data.action==='file')return json(await backend(env,user,'accountEditorFile',{id:data.id,kind:data.kind==='cover'?'cover':'manuscript'}));
- assert(['schedule','publish','reject'].includes(String(data.action)),'Choose approve, publish or reject.');
- assert(!getPublishedSummary(data.id),'This piece is already in the published archive.',409);
- const source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:data.id})).submission;
- let piece=await statement(db,'SELECT id,owner_id,public_text,cover_url,status FROM pieces WHERE submission_id=?',data.id).first<{id:string;owner_id:string;public_text:string;cover_url:string;status:string}>();
- assert(data.action!=='schedule'||piece?.status!=='accepted','This piece is already published and does not need Thursday approval.',409);
- const note=typeof data.note==='string'?data.note.trim().slice(0,2000):'';
- if(data.action!=='reject'){
-  assert(typeof data.text==='string'&&data.text.trim().length>=30&&data.text.length<=150000,'Prepare and check the publication text.');
-  assert(typeof data.cover==='string'&&data.cover.length<=500000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data.cover),'Prepare a publication cover.');
- }
- if(!piece){
-  const owner='editorial:'+await hash(source.id);const now=Date.now();
-  // An unclaimed source never gets a login or access to another writer's account.
-  await statement(db,"INSERT OR IGNORE INTO users(id,google_sub,email,real_name,pen_name,created_at) VALUES(?,?,?,?,?,?)",owner,owner,owner+'@unclaimed.tamed.invalid',source.name||source.byline,source.byline,now).run();
-  const pieceId=id();await statement(db,"INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,cover_url,language,genre,consent_at,moderation,created_at,published_byline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",pieceId,await ensureReviewRound(db),owner,source.id,source.title,'Awaiting editorial preparation.',source.title,data.text||'Awaiting editorial preparation.',data.cover||'',source.language,source.genre,now,now,source.byline).run();
-  await statement(db,'INSERT OR IGNORE INTO editor_sources(piece_id) VALUES(?)',pieceId).run();
-  await statement(db,'INSERT OR IGNORE INTO writer_rankings(writer_key,name,user_id,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,?,0,0,0,0)','user:'+owner,source.byline,owner).run();
-  piece={id:pieceId,owner_id:owner,status:'pending',public_text:String(data.text||''),cover_url:String(data.cover||'')};
- }
- const now=Date.now(),action=String(data.action);const changes=[statement(db,"INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES(?,?,?,?,?) ON CONFLICT(piece_id) DO UPDATE SET actor=excluded.actor,decision=excluded.decision,note=excluded.note,decided_at=excluded.decided_at",piece.id,user.id,action,note,now),statement(db,'INSERT INTO audit(id,action,actor,target,created_at) VALUES(?,?,?,?,?)',id(),'editor:'+action,user.id,piece.id,now)];
+ assert(['schedule','publish','reject','hold'].includes(String(data.action)),'Choose publish, reject or keep pending.');assert(!getPublishedSummary(data.id),'This piece is already published.',409);
+ const action=data.action==='publish'?'schedule':String(data.action),source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:data.id})).submission;
+ const token=id(),admitted=await statement(db,'INSERT INTO editor_leases(source_id,token,expires) VALUES(?,?,?) ON CONFLICT(source_id) DO UPDATE SET token=excluded.token,expires=excluded.expires WHERE editor_leases.expires<?',source.id,token,Date.now()+90000,Date.now()).run();assert(admitted.meta.changes===1,'Another editor is saving this submission. Refresh in a moment.',409);
+ try{
+ let piece=await statement(db,'SELECT id,owner_id,public_text,cover_url,status FROM pieces WHERE submission_id=?',source.id).first<Piece>();
+ assert(!piece||piece.status==='pending'||piece.status==='held','This submission already has a final editorial decision. Refresh the pending inbox.',409);
+ const settled=piece&&await statement(db,'SELECT decision FROM editor_decisions WHERE piece_id=?',piece.id).first();assert(!settled,'This submission has already been scheduled or rejected. Refresh the pending inbox.',409);
+ const note=typeof data.note==='string'?data.note.trim().slice(0,2000):'',feedback=typeof data.feedback==='string'?data.feedback.trim():'';
+ const rating=data.rating==null||data.rating===''?null:data.rating;assert(rating===null||(Number.isInteger(rating)&&Number(rating)>=1&&Number(rating)<=10),'Choose an optional whole-number rating from 1 to 10.');assert(feedback.length<=2000&&(!feedback||feedback.length>=20),'Use 20–2,000 characters for optional feedback.');
+ if(action==='schedule'){assert(typeof data.text==='string'&&data.text.trim().length>=30&&data.text.length<=150000,'Prepare and check the publication text.');assert(typeof data.cover==='string'&&data.cover.length<=500000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data.cover),'Prepare a publication cover.');}
+ if(rating!==null)assert(piece?.owner_id!==user.id&&!source.registrationIds?.some(reg=>reg.toLowerCase()===user.registration_id?.toLowerCase())&&source.email.toLowerCase()!==user.email.toLowerCase(),'You cannot rate your own writing.',403);
+ if(!piece){const owner='editorial:'+await hash(source.id),now=Date.now();await statement(db,'INSERT OR IGNORE INTO users(id,google_sub,email,real_name,pen_name,created_at) VALUES(?,?,?,?,?,?)',owner,owner,owner+'@unclaimed.tamed.invalid',source.name||source.byline,source.byline,now).run();const pieceId=id();await statement(db,"INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,cover_url,language,genre,consent_at,moderation,created_at,published_byline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",pieceId,await ensureReviewRound(db),owner,source.id,source.title,'Awaiting editorial preparation.',source.title,'Awaiting editorial preparation.','',source.language,source.genre,now,now,source.byline).run();await statement(db,'INSERT OR IGNORE INTO editor_sources(piece_id) VALUES(?)',pieceId).run();await statement(db,'INSERT OR IGNORE INTO writer_rankings(writer_key,name,user_id,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,?,0,0,0,0)','user:'+owner,source.byline,owner).run();piece={id:pieceId,owner_id:owner,status:'pending',public_text:'Awaiting editorial preparation.',cover_url:''};}
+ const now=Date.now(),issue=action==='schedule'?await issueForDecision(db,now):null;
+ const previous=await statement(db,'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{rating:number}>();assert(rating===null||!previous||previous.rating===rating,'Your saved rating cannot be changed.',409);
+ const oldFeedback=await statement(db,'SELECT text FROM editor_feedback WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{text:string}>();assert(!feedback||!oldFeedback||oldFeedback.text===feedback,'Your saved feedback cannot be changed here.',409);
+ const feedbackId='feedback:editor:'+piece.id+':'+user.id;const removed=await statement(db,"SELECT id FROM sheet_records WHERE id=? AND state='deleted'",feedbackId).first();assert(!feedback||!removed,'This feedback was removed by the editor. It cannot be reposted here.',409);
+ const changes=[statement(db,'INSERT INTO audit(id,action,actor,target,created_at) VALUES(?,?,?,?,?)',id(),'editor:'+action,user.id,piece.id,now)];
+ if(rating!==null&&!previous)changes.push(statement(db,"INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,?,'',?,?)",piece.id,user.id,rating,now,now),ballotRole(db,'piece',piece.id,user.id));
+ if(feedback&&!oldFeedback)changes.push(statement(db,'INSERT INTO editor_feedback(piece_id,user_id,text,public_consent,created_at) VALUES(?,?,?,?,?)',piece.id,user.id,feedback,data.shareFeedback===true?1:0,now));
+ if(action==='hold')changes.push(statement(db,'DELETE FROM editor_decisions WHERE piece_id=?',piece.id),statement(db,'DELETE FROM editor_releases WHERE piece_id=?',piece.id),statement(db,'INSERT INTO editor_holds(piece_id,actor,note,revisit_at,created_at) VALUES(?,?,?,?,?) ON CONFLICT(piece_id) DO UPDATE SET actor=excluded.actor,note=excluded.note,revisit_at=excluded.revisit_at,created_at=excluded.created_at',piece.id,user.id,note,thursdayBoundary(now)+604800000,now),statement(db,"UPDATE pieces SET status='pending',moderation='approved' WHERE id=?",piece.id));
+ else{changes.push(statement(db,"INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES(?,?,?,?,?) ON CONFLICT(piece_id) DO UPDATE SET actor=excluded.actor,decision=excluded.decision,note=excluded.note,decided_at=excluded.decided_at",piece.id,user.id,action,note,now),statement(db,'DELETE FROM editor_holds WHERE piece_id=?',piece.id));
  if(action==='reject')changes.push(statement(db,"UPDATE pieces SET status='rejected',moderation='held' WHERE id=?",piece.id));
- else{changes.push(statement(db,"UPDATE pieces SET public_title=?,public_text=?,cover_url=?,moderation='approved',status=?,published_byline=?,published_at=? WHERE id=?",source.title,String(data.text).trim(),data.cover,action==='publish'?'accepted':'pending',source.byline,action==='publish'?now:null,piece.id));if(action==='publish')changes.push(statement(db,'INSERT OR IGNORE INTO article_owners(article_id,user_id) VALUES(?,?)',piece.id,piece.owner_id));changes.push(...scoreStatements(db,piece.id));}
- await db.batch(changes);await updateRankings(db);
- // A spreadsheet status failure cannot undo the audited publication decision.
- let sheetUpdated=true;try{await backend(env,user,'accountEditorDecision',{id:source.id,decision:action});}catch{sheetUpdated=false;}
- return json({saved:true,id:piece.id,decision:action,sheetUpdated});
+ else{changes.push(statement(db,"UPDATE pieces SET public_title=?,public_text=?,cover_url=?,moderation='approved',status='pending',published_byline=?,published_at=NULL WHERE id=?",source.title,String(data.text).trim(),data.cover,source.byline,piece.id),statement(db,'INSERT INTO editor_releases(piece_id,release_at,issue_number,scheduled_at) VALUES(?,?,?,?) ON CONFLICT(piece_id) DO UPDATE SET release_at=excluded.release_at,issue_number=excluded.issue_number,scheduled_at=excluded.scheduled_at',piece.id,issue!.releaseAt,issue!.issueNumber,now),scheduleNotification(db,{id:piece.id,source:source.id,title:source.title},issue!,now));}}
+ changes.push(...scoreStatements(db,piece.id));await db.batch(changes);
+ if(feedback&&!oldFeedback)await feedbackNotification(db,{id:piece.id,source:source.id,title:source.title,owner:piece.owner_id},user,feedback,feedbackId);
+ await updateRankings(db);let sheetUpdated=true;try{await backend(env,user,'accountEditorDecision',{id:source.id,decision:action,issueNumber:issue?.issueNumber,releaseAt:issue?.releaseAt});}catch{sheetUpdated=false;}
+ await syncSheets(env,true);return json({saved:true,id:piece.id,decision:action,issue,sheetUpdated});
+ }finally{await statement(db,'DELETE FROM editor_leases WHERE source_id=? AND token=?',source.id,token).run();}
 }
-export async function editorCopy(env:CommunityEnv,user:User,source:string){return json({piece:await statement(env.DB!,'SELECT public_text AS text,cover_url AS cover FROM pieces WHERE submission_id=?',source).first()});}
+export async function editorCopy(env:CommunityEnv,user:User,sourceId:string){
+ const source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:sourceId})).submission,db=env.DB!;
+ const piece=await statement(db,'SELECT id,public_text AS text,cover_url AS cover,status FROM pieces WHERE submission_id=?',sourceId).first<{id:string;text:string;cover:string;status:string}>();
+ if(!piece)return json({source,piece:null,ratings:[],feedback:[],summary:{score:null,editorialScore:null,count:0,blueCount:0,untamedCount:0},myRating:null,myFeedback:''});
+ const ratings=await rows<{userId:string;name:string;registrationId:string;rating:number;weight:number;editor:number;untamed:number;feedback:string;createdAt:number}>(db,`SELECT r.user_id AS userId,u.pen_name AS name,u.registration_id AS registrationId,r.rating,r.weight,COALESCE(b.editor,0) AS editor,CASE WHEN COALESCE(b.editor,0)=0 AND r.weight=2 THEN 1 ELSE 0 END AS untamed,r.feedback,r.created_at AS createdAt FROM reviews r JOIN users u ON u.id=r.user_id LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=? ORDER BY editor DESC,untamed DESC,r.created_at`,piece.id);
+ const feedback=await rows<{userId:string;name:string;registrationId:string;text:string;createdAt:number;editor:number}>(db,`SELECT f.user_id AS userId,u.pen_name AS name,u.registration_id AS registrationId,f.text,f.created_at AS createdAt,1 AS editor FROM editor_feedback f JOIN users u ON u.id=f.user_id WHERE f.piece_id=? ORDER BY f.created_at`,piece.id);
+ const community=ratings.filter(vote=>!vote.editor),editors=ratings.filter(vote=>vote.editor),weight=community.reduce((sum,vote)=>sum+vote.weight,0);
+ const summary={score:weight?community.reduce((sum,vote)=>sum+vote.rating*vote.weight,0)/weight:null,editorialScore:editors.length?editors.reduce((sum,vote)=>sum+vote.rating,0)/editors.length:null,count:community.length,blueCount:editors.length,untamedCount:community.filter(vote=>vote.untamed).length};
+ return json({source,piece,ratings,feedback,summary,myRating:ratings.find(vote=>vote.userId===user.id)?.rating??null,myFeedback:feedback.find(item=>item.userId===user.id)?.text||''});
+}

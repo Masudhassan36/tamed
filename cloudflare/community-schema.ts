@@ -4,7 +4,18 @@ const ready = new WeakMap<Database, Promise<void>>();
 export function ensureCommunitySchema(db: Database) {
  let pending = ready.get(db);
  if (!pending) {
-  pending = db.batch([
+  pending = (async()=>{
+   const installed=await db.prepare("SELECT value FROM integration_state WHERE key='community-schema-version'").first<{value:string}>().catch(()=>null);
+   if(installed?.value==='2026-12-16')return;
+   await db.batch([
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_leases(source_id TEXT PRIMARY KEY,token TEXT NOT NULL,expires INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS publication_calendar(release_at INTEGER PRIMARY KEY,issue_number INTEGER NOT NULL UNIQUE)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_releases(piece_id TEXT PRIMARY KEY,release_at INTEGER NOT NULL,issue_number INTEGER NOT NULL,scheduled_at INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_holds(piece_id TEXT PRIMARY KEY,actor TEXT NOT NULL,note TEXT NOT NULL,revisit_at INTEGER NOT NULL,created_at INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_feedback(piece_id TEXT NOT NULL,user_id TEXT NOT NULL,text TEXT NOT NULL,public_consent INTEGER NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(piece_id,user_id))`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS source_owners(source_id TEXT PRIMARY KEY,user_id TEXT NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS writer_notifications(id TEXT PRIMARY KEY,source_id TEXT NOT NULL,article_id TEXT NOT NULL,title TEXT NOT NULL,type TEXT NOT NULL,text TEXT NOT NULL,created_at TEXT NOT NULL)`),
+   db.prepare(`CREATE INDEX IF NOT EXISTS writer_notifications_source ON writer_notifications(source_id,created_at)`),
    db.prepare(`CREATE TABLE IF NOT EXISTS editor_sources(piece_id TEXT PRIMARY KEY)`),
    db.prepare(`CREATE TABLE IF NOT EXISTS editor_decisions(piece_id TEXT PRIMARY KEY,actor TEXT NOT NULL,decision TEXT NOT NULL CHECK(decision IN ('schedule','publish','reject')),note TEXT NOT NULL DEFAULT '',decided_at INTEGER NOT NULL)`),
    db.prepare(`CREATE TABLE IF NOT EXISTS sheet_records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('live','deleted')),synced_at INTEGER NOT NULL)`),
@@ -20,7 +31,9 @@ export function ensureCommunitySchema(db: Database) {
    db.prepare(`CREATE TABLE IF NOT EXISTS archive_ratings(article_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),writer_key TEXT,slug TEXT NOT NULL,title TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),weight INTEGER NOT NULL CHECK(weight IN(1,2)),created_at INTEGER NOT NULL,PRIMARY KEY(article_id,user_id))`),
    db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
    db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),
-  ]).then(() => undefined).catch(error => { ready.delete(db); throw error; });
+  ]);
+   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-16') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  })().catch(error => { ready.delete(db); throw error; });
   ready.set(db, pending);
  }
  return pending;

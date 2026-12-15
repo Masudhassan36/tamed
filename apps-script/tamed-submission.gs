@@ -25,6 +25,7 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  if (typeof tamedEditorialDispatch === 'function') { const handled = tamedEditorialDispatch(e); if (handled) return handled; }
   let data;
   try {
     data = JSON.parse(e.postData.contents);
@@ -32,6 +33,10 @@ function doPost(e) {
     return json({success:false, code:"INVALID_REQUEST"});
   }
   if (!data || typeof data !== "object") return json({success:false, code:"INVALID_REQUEST"});
+  if (data.action === 'final_access' || data.action === 'final_submit') {
+    if (typeof seasonOneFinalResponse === 'function') return seasonOneFinalResponse(data);
+    return json({success:false,service:'season-one-final',code:'UNAVAILABLE'});
+  }
   if (typeof data.action === "string" && data.action.indexOf("account") === 0 && typeof tamedAccountResponse === "function") return tamedAccountResponse(data);
   if (data.action === "verify") return verifyResponse(data);
   if (data.action === "listComments" || data.action === "addComment") return commentResponse(data);

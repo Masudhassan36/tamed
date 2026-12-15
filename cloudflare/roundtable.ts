@@ -1,3 +1,5 @@
+import {backfillReleaseDates} from './editorial-calendar';
+import {feedbackNotification} from './writer-notifications';
 import { publishedCards } from './published-cards';
 import { isEditorId } from '../src/lib/editor-role';
 import { ballotRole, editorSql } from './ballot-role';
@@ -20,11 +22,12 @@ export function scoreStatements(db: Database, pieceId: string) {
 /** Latest Thursday noon in Bangladesh. Votes after this cutoff wait for next week. */
 export function publicationBoundary(now=Date.now()){const week=7*86400000;return Math.floor((now-21600000)/week)*week+21600000;}
 export async function releaseReadyPieces(db: Database, now=Date.now()) {
+ await backfillReleaseDates(db);
  const cutoff=publicationBoundary(now);
  await db.batch([
-  statement(db,`UPDATE pieces SET score=(SELECT SUM(r.rating*r.weight)*1.0/SUM(r.weight) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),review_count=(SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),status='accepted',published_at=?,published_byline=COALESCE(published_byline,(SELECT pen_name FROM users WHERE id=pieces.owner_id)) WHERE status='pending' AND moderation='approved' AND consent_at>0 AND consent_at<=? AND EXISTS(SELECT 1 FROM editor_decisions d WHERE d.piece_id=pieces.id AND d.decision='schedule' AND d.decided_at<=?)`,now,cutoff,cutoff),
+  statement(db,`UPDATE pieces SET score=(SELECT SUM(r.rating*r.weight)*1.0/SUM(r.weight) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),review_count=(SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),status='accepted',published_at=?,published_byline=COALESCE(published_byline,(SELECT pen_name FROM users WHERE id=pieces.owner_id)) WHERE status='pending' AND moderation='approved' AND consent_at>0 AND consent_at<=? AND EXISTS(SELECT 1 FROM editor_decisions d WHERE d.piece_id=pieces.id AND d.decision='schedule' AND d.decided_at<=? AND EXISTS(SELECT 1 FROM editor_releases er WHERE er.piece_id=pieces.id AND er.release_at<=?))`,now,cutoff,cutoff,cutoff),
   statement(db,`INSERT OR IGNORE INTO article_owners(article_id,user_id) SELECT id,owner_id FROM pieces WHERE status='accepted' AND published_at=?`,now),
-  statement(db,`INSERT OR IGNORE INTO activity(id,owner_id,article_id,type,text,created_at) SELECT 'published:'||id,owner_id,id,'publication','Your piece qualified for the Thursday release and is now published.',? FROM pieces WHERE status='accepted' AND published_at=?`,new Date(now).toISOString(),now),
+  statement(db,`INSERT OR IGNORE INTO activity(id,owner_id,article_id,type,text,created_at) SELECT 'published:'||id,owner_id,id,'publication','Your piece was selected by an editor and is now published.',? FROM pieces WHERE status='accepted' AND published_at=?`,new Date(now).toISOString(),now),
  ]);
 }
 export async function updateRankings(db: Database) {
@@ -107,13 +110,14 @@ export async function rate(db: Database,user:User,data:Record<string,unknown>,pu
   ...scoreStatements(db,piece.id),
  ]);
  if(!(results[0] as {meta:{changes:number}}).meta.changes){const saved=await statement(db,'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{rating:number}>();assert(saved?.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);}
+ const metadata=await statement(db,'SELECT submission_id AS source,public_title AS title FROM pieces WHERE id=?',piece.id).first<{source:string;title:string}>();if(metadata&&feedback)await feedbackNotification(db,{...metadata,id:piece.id,owner:piece.owner_id},user,feedback,'feedback:piece:'+piece.id+':'+user.id);
  await updateRankings(db);
  await assign(db,user);
  return json({saved:true});
 }
 export async function authorStats(db:Database,user:User,pieceId:string){
  const piece=await statement(db,`SELECT score,review_count,status,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND owner_id=?`,pieceId,user.id).first();assert(piece,'Writing not found.',404);
- return json({...piece,distribution:await rows(db,`SELECT r.rating,COUNT(*) AS count FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=? AND COALESCE(b.editor,0)=0 GROUP BY r.rating ORDER BY r.rating`,pieceId),feedback:await rows(db,'SELECT feedback,rating FROM reviews WHERE piece_id=? AND LENGTH(feedback)>0 ORDER BY created_at',pieceId)});
+ return json({...piece,distribution:await rows(db,`SELECT r.rating,COUNT(*) AS count FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=? AND COALESCE(b.editor,0)=0 GROUP BY r.rating ORDER BY r.rating`,pieceId),feedback:await rows(db,`SELECT feedback,rating,created_at FROM reviews WHERE piece_id=? AND LENGTH(feedback)>0 UNION ALL SELECT f.text AS feedback,r.rating,f.created_at FROM editor_feedback f LEFT JOIN reviews r ON r.piece_id=f.piece_id AND r.user_id=f.user_id WHERE f.piece_id=? ORDER BY created_at`,pieceId,pieceId)});
 }
 export async function publicPieces(db:Database,pieceId?:string){
  if(pieceId){const piece=await statement(db,`SELECT id,public_title AS title,public_text AS text,cover_url AS cover,language,genre,score,review_count AS count,published_byline AS byline,published_at AS publishedAt,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'`,pieceId).first();assert(piece,'Writing not found.',404);const reviews=await rows(db,`SELECT r.feedback AS text,u.pen_name AS firstName,1 AS untamed,r.created_at AS timestamp FROM reviews r JOIN users u ON u.id=r.user_id WHERE r.piece_id=? AND r.weight=2 AND r.public_consent=1 AND r.public_approved=1 AND LENGTH(r.feedback)>0 ORDER BY r.created_at LIMIT 100`,pieceId);const card=(await publishedCards(db)).find(item=>item.id===pieceId);return json({...piece,...card,reviews});}

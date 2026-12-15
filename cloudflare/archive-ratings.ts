@@ -1,3 +1,4 @@
+import {feedbackNotification} from './writer-notifications';
 import { isEditorId } from '../src/lib/editor-role';
 import { getArticleBySlug } from '@/lib/articles';
 import { getPublishedSummary } from '@/lib/writer-catalog';
@@ -43,6 +44,7 @@ export async function rateArchive(env: CommunityEnv, user: User, data: Record<st
  await db.batch([statement(db,`INSERT OR IGNORE INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) SELECT ?,?,?,?,?,?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,? FROM users WHERE id=? AND registration_id IS NOT NULL`,article.id,user.id,writerKey,data.slug,summary.title,data.rating,Date.now(),user.id),ballotRole(db,'archive',article.id,user.id),statement(db,'INSERT OR IGNORE INTO rating_feedback(article_id,user_id,text,public_consent,approved,created_at) VALUES(?,?,?,?,?,?)',article.id,user.id,feedback,data.shareFeedback===true?1:0,data.shareFeedback===true?1:0,Date.now())]);
  const saved=await statement(db,'SELECT rating FROM archive_ratings WHERE article_id=? AND user_id=?',article.id,user.id).first<{rating:number}>();
  assert(saved?.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);
+ if(feedback)await feedbackNotification(db,{id:article.id,source:article.id,title:summary.title,owner:owner?.user_id||''},user,feedback,'feedback:archive:'+article.id+':'+user.id);
  await updateRankings(db); return json({saved:true});
 }
 export async function topRated(db: Database) {

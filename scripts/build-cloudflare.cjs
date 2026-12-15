@@ -6,7 +6,8 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const generated = path.join(root, '.cloudflare');
 fs.mkdirSync(generated, { recursive: true });
-fs.writeFileSync(path.join(generated, 'tamed-accounts-backend.gs'), fs.readFileSync(path.join(root, 'apps-script/tamed-submission.gs'), 'utf8') + '\n\n' + fs.readFileSync(path.join(root, 'apps-script/tamed-accounts.gs'), 'utf8'));
+fs.writeFileSync(path.join(generated, 'tamed-editorial-update.gs'),fs.readFileSync(path.join(root,'apps-script/tamed-editorial-update.gs'),'utf8'));
+fs.writeFileSync(path.join(generated, 'tamed-accounts-backend.gs'), '/** INTERNAL STANDALONE BUILD. Do not replace shared Season 1 Code.gs. Install tamed-editorial-update.gs with the additive doPost hook instead. */\n'+fs.readFileSync(path.join(root, 'apps-script/tamed-submission.gs'), 'utf8') + '\n\n' + fs.readFileSync(path.join(root, 'apps-script/tamed-accounts.gs'), 'utf8')+'\n\n'+fs.readFileSync(path.join(root,'apps-script/tamed-editorial-update.gs'),'utf8'));
 
 // Build-time only: derive the API's public slug/ID lookup from the same journal
 // functions used by Next. Full manuscripts must never enter the Worker bundle.
