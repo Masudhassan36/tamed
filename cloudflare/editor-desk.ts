@@ -18,7 +18,8 @@ export async function editorDesk(env:CommunityEnv,user:User,url:URL,data?:Record
  assert(['schedule','publish','reject'].includes(String(data.action)),'Choose approve, publish or reject.');
  assert(!getPublishedSummary(data.id),'This piece is already in the published archive.',409);
  const source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:data.id})).submission;
- let piece=await statement(db,'SELECT id,owner_id,public_text,cover_url FROM pieces WHERE submission_id=?',data.id).first<{id:string;owner_id:string;public_text:string;cover_url:string}>();
+ let piece=await statement(db,'SELECT id,owner_id,public_text,cover_url,status FROM pieces WHERE submission_id=?',data.id).first<{id:string;owner_id:string;public_text:string;cover_url:string;status:string}>();
+ assert(data.action!=='schedule'||piece?.status!=='accepted','This piece is already published and does not need Thursday approval.',409);
  const note=typeof data.note==='string'?data.note.trim().slice(0,2000):'';
  if(data.action!=='reject'){
   assert(typeof data.text==='string'&&data.text.trim().length>=30&&data.text.length<=150000,'Prepare and check the publication text.');
@@ -31,7 +32,7 @@ export async function editorDesk(env:CommunityEnv,user:User,url:URL,data?:Record
   const pieceId=id();await statement(db,"INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,cover_url,language,genre,consent_at,moderation,created_at,published_byline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",pieceId,await ensureReviewRound(db),owner,source.id,source.title,'Awaiting editorial preparation.',source.title,data.text||'Awaiting editorial preparation.',data.cover||'',source.language,source.genre,now,now,source.byline).run();
   await statement(db,'INSERT OR IGNORE INTO editor_sources(piece_id) VALUES(?)',pieceId).run();
   await statement(db,'INSERT OR IGNORE INTO writer_rankings(writer_key,name,user_id,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,?,0,0,0,0)','user:'+owner,source.byline,owner).run();
-  piece={id:pieceId,owner_id:owner,public_text:String(data.text||''),cover_url:String(data.cover||'')};
+  piece={id:pieceId,owner_id:owner,status:'pending',public_text:String(data.text||''),cover_url:String(data.cover||'')};
  }
  const now=Date.now(),action=String(data.action);const changes=[statement(db,"INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES(?,?,?,?,?) ON CONFLICT(piece_id) DO UPDATE SET actor=excluded.actor,decision=excluded.decision,note=excluded.note,decided_at=excluded.decided_at",piece.id,user.id,action,note,now),statement(db,'INSERT INTO audit(id,action,actor,target,created_at) VALUES(?,?,?,?,?)',id(),'editor:'+action,user.id,piece.id,now)];
  if(action==='reject')changes.push(statement(db,"UPDATE pieces SET status='rejected',moderation='held' WHERE id=?",piece.id));
