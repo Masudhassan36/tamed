@@ -5,6 +5,11 @@ export function ensureCommunitySchema(db: Database) {
  let pending = ready.get(db);
  if (!pending) {
   pending = db.batch([
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_sources(piece_id TEXT PRIMARY KEY)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS editor_decisions(piece_id TEXT PRIMARY KEY,actor TEXT NOT NULL,decision TEXT NOT NULL CHECK(decision IN ('schedule','publish','reject')),note TEXT NOT NULL DEFAULT '',decided_at INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS sheet_records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('live','deleted')),synced_at INTEGER NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS integration_state(key TEXT PRIMARY KEY,value TEXT NOT NULL)`),
+   db.prepare(`CREATE TABLE IF NOT EXISTS certificate_issues(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,name TEXT NOT NULL,rank INTEGER NOT NULL,points REAL NOT NULL,issued_at INTEGER NOT NULL,day TEXT NOT NULL,UNIQUE(user_id,day))`),
    db.prepare(`CREATE TABLE IF NOT EXISTS reader_likes(user_id TEXT NOT NULL REFERENCES users(id),article_id TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,article_id))`),
    db.prepare(`CREATE TABLE IF NOT EXISTS reader_preferences(user_id TEXT PRIMARY KEY REFERENCES users(id),interests TEXT NOT NULL,updated_at INTEGER NOT NULL)`),
    db.prepare(`CREATE TABLE IF NOT EXISTS reading_history(user_id TEXT NOT NULL REFERENCES users(id),article_id TEXT NOT NULL,read_at INTEGER NOT NULL,PRIMARY KEY(user_id,article_id))`),

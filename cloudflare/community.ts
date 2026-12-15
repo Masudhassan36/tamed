@@ -1,3 +1,6 @@
+import { syncSheets } from './sheet-sync';
+import { requireEditor,editorDesk,editorCopy } from './editor-desk';
+import { writerDownload,verifyCertificate } from './writer-downloads';
 import { isEditorId } from '../src/lib/editor-role';
 import { withCookies } from './cookies';
 import { accountAction, library, profile, submitForReview } from './community-account';
@@ -22,12 +25,16 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
  try {
   await ensureCommunitySchema(env.DB);
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
-  const data = request.method === 'POST' ? await input(request, path === '/api/community/submit' ? 1100000 : 24000) : undefined;
+  const data = request.method === 'POST' ? await input(request, ['/api/community/submit','/api/community/editor'].includes(path) ? 1100000 : 24000) : undefined;
+  if(path==='/api/community/editor')return await editorDesk(env,await requireEditor(env),url,data);
+  if(path==='/api/community/editor-copy'){const editor=await requireEditor(env);return await editorCopy(env,editor,url.searchParams.get('id')||'');}
+  if(path==='/api/community/download'&&!data)return await writerDownload(env,await requireWriter(env),url);
+  if(path==='/api/community/certificate'&&!data)return await verifyCertificate(env,url.searchParams.get('id')||'');
   if (path === '/api/auth/google') return await (data ? googleLogin(env, data) : googleConfig(env));
   if (path === '/api/auth/registration') { assert(data, 'Method not allowed.', 405); return await registrationLogin(request, env, data); }
   if(path==='/api/community/feed')return await readerFeed(env,await currentUser(env,false),data,Number(url.searchParams.get('offset')||0));
   if(path==='/api/community/reading'&&data)return await recordReading(env,await currentUser(env,false),data);
-  if(path==='/api/community/site-feedback')return await siteFeedback(request,env,await currentUser(env,false),data);
+  if(path==='/api/community/site-feedback'){const user=data?await requireWriter(env):await currentUser(env,false);if(!data)await syncSheets(env);const response=await siteFeedback(request,env,user,data);if(data)await syncSheets(env,true);return response;}
   if(path==='/api/community/cover'&&!data){const item=await statement(env.DB,"SELECT cover_url FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'",url.searchParams.get('id')).first<{cover_url:string}>();const match=item?.cover_url.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);assert(match,'Cover not found.',404);return new Response(Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0)),{headers:{'content-type':match[1],'cache-control':'public, max-age=3600','x-content-type-options':'nosniff'}});}
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
   if (path === '/api/community/archive-ratings' && !data) return await archiveRatings(env, url);
@@ -39,7 +46,9 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
     try { user = await refreshLink(env, user); }
     catch { await statement(env.DB, 'UPDATE users SET linked_at=? WHERE id=?', -Date.now(), user.id).run(); }
    }
-   return await social(env, user, path.endsWith('likes') ? 'likes' : 'comments', String(data?.article ?? url.searchParams.get('article') ?? ''), data);
+   if(path==='/api/comments'&&!data)await syncSheets(env);
+   const result=await social(env, user, path.endsWith('likes') ? 'likes' : 'comments', String(data?.article ?? url.searchParams.get('article') ?? ''), data);
+   if(path==='/api/comments'&&data)await syncSheets(env,true);return result;
   }
   if (path === '/api/account') {
    if (data?.action === 'logout') return await logout(env);
@@ -66,13 +75,13 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
    return json({ rating: vote?.rating ?? null, registered: !!user?.registration_id,editor:isEditorId(user?.registration_id)||!!user?.editor });
   }
   const user = await requireWriter(env);
-  if (path === '/api/community/rate-archive' && data) return await rateArchive(env, user, data);
+  if (path === '/api/community/rate-archive' && data) {const result=await rateArchive(env,user,data);await syncSheets(env,true);return result;}
   if (path === '/api/community/submit' && data) return await submitForReview(env, user, data);
   if (path === '/api/community/stats' && !data) return await authorStats(env.DB, user, url.searchParams.get('id') || '');
   if (path === '/api/community/desk' && !data) return json(await desk(env.DB, user));
   if (path === '/api/community/review' && !data) return await assignedPiece(env.DB, user, url.searchParams.get('id') || '');
-  if (path === '/api/community/review' && data) return await rate(env.DB, user, data);
-  if (path === '/api/community/rate' && data) return await rate(env.DB, user, data, true);
+  if (path === '/api/community/review' && data) {const result=await rate(env.DB,user,data);await syncSheets(env,true);return result;}
+  if (path === '/api/community/rate' && data) {const result=await rate(env.DB,user,data,true);await syncSheets(env,true);return result;}
   if (path === '/api/community/more' && data) { await assign(env.DB, user, true); return json(await desk(env.DB, user)); }
   return json({ error: 'Not found.' }, 404);
  } catch (error) {
@@ -84,6 +93,7 @@ export async function repairRoundtable(env: CommunityEnv, now=Date.now()) {
  if (env.COMMUNITY_ENABLED !== 'true' || !env.DB) return;
  await ensureCommunitySchema(env.DB);
  await releaseReadyPieces(env.DB,now);
+ await syncSheets(env);
  await updateRankings(env.DB);
  await ensureReviewRound(env.DB);
  await env.DB.batch([statement(env.DB, 'DELETE FROM login_nonces WHERE expires<?', Date.now()), statement(env.DB, 'DELETE FROM sessions WHERE expires<?', Date.now())]);

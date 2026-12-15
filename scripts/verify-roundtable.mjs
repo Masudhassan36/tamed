@@ -27,6 +27,9 @@ const env = { COMMUNITY_ENABLED: 'true', DB, GOOGLE_CLIENT_ID: 'fixture-client.a
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const key = await exportJWK(publicKey); key.kid = 'fixture-key'; key.alg = 'RS256';
 let bridgeCalls = 0;
+let syncBackend;
+let editorBackend,editorBackendToken;
+const ownedWorks=new Map();
 let uploadBackend;
 let bridgeFailure = false;
 let legacyBridge = false;
@@ -36,6 +39,8 @@ globalThis.fetch = async (url, options) => {
  if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [key] });
  assert.equal(String(url), env.GOOGLE_SCRIPT_URL, 'Tests cannot contact real services');
  const data = JSON.parse(options.body);
+ if(data.action.startsWith('accountEditor'))return Response.json(editorBackend?editorBackend.post({...data,token:editorBackendToken}):{success:false});
+ if(data.action==='accountCommunitySync')return Response.json(syncBackend?syncBackend.post(data):{success:false});
  if (data.action === 'accountGoogleBridge') {
   bridgeCalls++;
   assert.equal(data.signature, crypto.createHmac('sha256', env.TAMED_BRIDGE_SECRET).update(JSON.stringify(data.bridgeVersion === 2 ? [data.email, data.timestamp, data.nonce, data.registrationId || ''] : [data.email, data.timestamp, data.nonce])).digest('hex'));
@@ -45,7 +50,7 @@ globalThis.fetch = async (url, options) => {
   const registered = !!user?.registration_id && (legacyBridge || !data.registrationId || user.registration_id.toLowerCase() === data.registrationId.toLowerCase());
   return Response.json({ success: true, accountProtocol: 1, registered, ...(registered ? { registrationId: user.registration_id, name: user.real_name, token: user.legacy_token } : {}) });
  }
- if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: [{ id: data.token==='legacy-token-300'?'EDITOR-SUBMISSION':'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
+ if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: ownedWorks.get(data.token)||[{ id: data.token==='legacy-token-300'?'EDITOR-SUBMISSION':'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
  if (data.action === 'accountLibrary') return Response.json({ success: true, annotations: [], nextCursor: null });
  if (uploadBackend && ['beginUpload', 'uploadPart', 'finishUpload'].includes(data.action)) return Response.json(uploadBackend.post(data));
  throw new Error('Unexpected outbound action: ' + data.action);
@@ -94,6 +99,8 @@ assert.equal(repeated.response.status, 409);
 assert.equal(get('SELECT review_count FROM pieces WHERE id=?', 'first-piece').review_count, 4, 'A second vote cannot increase count');
 assert.equal((await request('/api/community/review', { assignmentId: 'assignment-4', rating: 1, feedback: 'Thoughtful constructive feedback for this piece.' }, reviewers[4].cookie)).response.status, 200);
 assert.equal(get("SELECT status FROM pieces WHERE id='first-piece'").status,'pending','The fifth writer qualifies work but does not publish it immediately');
+await worker.scheduled({scheduledTime:releaseTime},env);assert.equal(get("SELECT status FROM pieces WHERE id='first-piece'").status,'pending','Five ratings alone never publish without an editor decision');
+execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('first-piece','editor-fixture','schedule','',?)",now);
 await worker.scheduled({scheduledTime:releaseTime-1},env);assert.equal(get("SELECT status FROM pieces WHERE id='first-piece'").status,'pending','No publication before Thursday noon');
 await worker.scheduled({scheduledTime:releaseTime},env);
 const published = get('SELECT * FROM pieces WHERE id=?', 'first-piece');
@@ -235,6 +242,8 @@ assert.equal((await editorialVote('editor-one',0,10)).response.status,200);
 assert.equal((await editorialVote('editor-low',0,5)).response.status,200);assert.equal((await editorialVote('editor-low',1,10)).response.status,200);
 assert.equal((await editorialVote('editor-late',0,8)).response.status,200);assert.equal((await editorialVote('editor-late',1,8)).response.status,200);
 execute("UPDATE reviews SET created_at=? WHERE piece_id='editor-late'",releaseTime+60000);
+execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('editor-six',?,'schedule','',?)",editors[0].id,now);
+execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('editor-late',?,'schedule','',?)",editors[0].id,releaseTime+60000);
 await worker.scheduled({scheduledTime:releaseTime},env);
 const editorPublished=await request('/api/community/public?id=editor-six');assert.equal(editorPublished.response.status,200);assert.equal(editorPublished.body.editorialScore,6);assert.equal(editorPublished.body.editorialCount,2);assert.equal(editorPublished.body.count,0);assert.equal(editorPublished.body.score,null);assert.equal(get("SELECT weight FROM reviews WHERE piece_id='editor-six' AND user_id=?",editors[0].id).weight,1);
 const editorComment=await request('/api/comments',{article:'editor-six',text:'An editorial comment.'},editors[0].cookie);assert.equal(editorComment.body.comment.editor,true);
@@ -255,7 +264,7 @@ assert.equal(get("SELECT editor FROM ballot_roles WHERE kind='piece' AND article
 editorAliases.delete(aliasKey);assert.equal((await request('/api/community/desk',null,promoted.cookie)).response.status,200);
 assert.equal((await request('/api/account',null,promoted.cookie)).body.editor,false);assert.equal(get("SELECT editor FROM ballot_roles WHERE kind='piece' AND article_id='editor-six' AND user_id=?",promoted.id).editor,1,'Revoking editor access does not relabel a past ballot');
 // All qualifying work is released together, without the old five-piece batch cap.
-for(let index=0;index<8;index++){const key='weekly-bulk-'+index;piece(key);for(const reviewer of reviewers.slice(8,13))execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,1,?,?,?)',key,reviewer.id,'Local weekly vote',now,now);}
+for(let index=0;index<8;index++){const key='weekly-bulk-'+index;piece(key);execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES(?,?,'schedule','',?)",key,editors[0].id,now);for(const reviewer of reviewers.slice(8,13))execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,1,?,?,?)',key,reviewer.id,'Local weekly vote',now,now);}
 await worker.scheduled({scheduledTime:releaseTime},env);assert.equal(get("SELECT COUNT(*) AS count FROM pieces WHERE id LIKE 'weekly-bulk-%' AND status='accepted'").count,8);
 
 // Google token verification: real RSA signatures, audience, expiry, nonce, single-use and sessions.
@@ -361,7 +370,7 @@ assert.equal(backend.post(bridgeAssertion()).requiresRegistrationId, true, 'Shar
 assert.equal(backend.post(bridgeAssertion('bcwo-second')).registrationId, 'BCWO-SECOND');
 const boundId = bridgeAssertion('bcwo-second'); assert.equal(backend.post({ ...boundId, registrationId: backend.credentials.bcwoId }).success, false, 'Version-two signatures bind the registration ID');
 assert(bridgeCalls > 0);
-piece('old-five-votes',reviewers[7].id);
+piece('old-five-votes',reviewers[7].id);execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('old-five-votes',?,'schedule','',?)",editors[0].id,now);
 for(const reviewer of reviewers.slice(8,13))execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,1,?,?,?)','old-five-votes',reviewer.id,'Local old ballot',now,now);
 execute("UPDATE pieces SET moderation='held' WHERE id='first-piece'");
 await worker.scheduled({scheduledTime:releaseTime}, env);
@@ -402,11 +411,51 @@ assert.equal(get('SELECT approved FROM rating_feedback WHERE article_id=? AND us
 const cover=await worker.fetch(new Request('https://tamed.test/api/community/cover?id=public-feedback-piece'),env);assert.equal(cover.status,200);assert.equal(cover.headers.get('content-type'),'image/png');assert.equal((await request('/api/community/cover?id=editor-one')).response.status,404);
 // Guest suggestions are public, escaped by React, rate limited, and cannot forge roles.
 assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Please make finding new poetry even easier.'},'', 'https://attacker.test')).response.status,403);
-const suggestion=await request('/api/community/site-feedback',{name:'Guest Reader',target:'Both',message:'Please make finding new poetry even easier. <script>example</script>',editor:true});assert.equal(suggestion.response.status,200,JSON.stringify(suggestion.body));assert.equal(suggestion.body.items[0].name,'Guest Reader');assert(!('editor' in suggestion.body.items[0]));assert(!('user_id' in suggestion.body.items[0]));
-assert.equal((await request('/api/community/site-feedback',{name:'Spoofed Name',target:'BCWO',message:'Please publish more information about upcoming writing opportunities.'},reader.cookie)).body.items.find(item=>item.target==='BCWO').name,get('SELECT pen_name FROM users WHERE id=?',reader.id).pen_name);
-for(let i=0;i<3;i++)assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'})).response.status,200);
-assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'})).response.status,429);
+const suggestion=await request('/api/community/site-feedback',{name:'Guest Reader',target:'Both',message:'Please make finding new poetry even easier. <script>example</script>',editor:true});assert.equal(suggestion.response.status,401,'Guests cannot post feedback');
+assert.equal((await request('/api/community/site-feedback',{name:'Spoofed Name',target:'BCWO',message:'Please publish more information about upcoming writing opportunities.'},author.cookie)).body.items.find(item=>item.target==='BCWO').name,get('SELECT pen_name FROM users WHERE id=?',author.id).pen_name);
+for(let i=0;i<4;i++)assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'},author.cookie)).response.status,200);
+assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Another useful suggestion about the journal.'},author.cookie)).response.status,429);
 assert.equal((await request('/api/community/site-feedback?offset=-1')).response.status,400);
-console.log('PASS: private personalised feeds; interests and reading isolation; actual badge counts; explicit public feedback consent and role ordering; public covers; guest suggestions, CSRF and spam limits.');
 
-console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; five distinct voters; Thursday publication; two editors at six; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');
+// Editors see every source, but ordinary writers and readers cannot inspect the inbox.
+assert.equal((await request('/api/community/editor')).response.status,401);
+assert.equal((await request('/api/community/editor',null,author.cookie)).response.status,403);
+assert.equal((await request('/api/community/editor-copy?id=first-piece',null,reader.cookie)).response.status,403);
+editorBackend=createBackend({accounts:true});editorBackend.context.PropertiesService.getScriptProperties().setProperty('TAMED_BRIDGE_SECRET',env.TAMED_BRIDGE_SECRET);editorBackend.writers.rows[1][0]='ED-048289';
+const editorAssertion={action:'accountGoogleBridge',bridgeVersion:2,email:editorBackend.credentials.verificationEmail,registrationId:'ed-048289',timestamp:Date.now(),nonce:crypto.randomUUID()};editorAssertion.signature=crypto.createHmac('sha256',env.TAMED_BRIDGE_SECRET).update(JSON.stringify([editorAssertion.email,editorAssertion.timestamp,editorAssertion.nonce,editorAssertion.registrationId])).digest('hex');editorBackendToken=editorBackend.post(editorAssertion).token;assert(editorBackendToken);
+const originalFile=editorBackend.root.createFile('editor-source.txt','A complete original manuscript for an editor to assess and prepare.');
+for(const sourceId of ['source-schedule','source-reject','source-now'])editorBackend.submissions.rows.push([sourceId,new Date().toISOString(),'Local Source Author','Private Pen','local-source@example.invalid','','','anonymous','fiction','Source title '+sourceId,'English',originalFile.getUrl(),'','Received']);
+const inbox=await request('/api/community/editor',null,editors[0].cookie);assert.equal(inbox.response.status,200,JSON.stringify(inbox.body));assert.equal(inbox.body.total,3);assert.equal(inbox.body.submissions.length,3);
+assert.equal((await request('/api/community/editor',{action:'file',id:'source-schedule'},author.cookie)).response.status,403);
+const original=await request('/api/community/editor',{action:'file',id:'source-schedule'},editors[0].cookie);assert.equal(original.response.status,200);assert.equal(Buffer.from(original.body.data,'base64').toString(),'A complete original manuscript for an editor to assess and prepare.');
+const prepared={text:'A checked publication text prepared from the source manuscript.',cover:'data:image/png;base64,iVBORw0KGgo='};
+const scheduled=await request('/api/community/editor',{action:'schedule',id:'source-schedule',...prepared,note:'Approved after editorial reading.'},editors[0].cookie);assert.equal(scheduled.response.status,200,JSON.stringify(scheduled.body));const scheduledId=scheduled.body.id;assert.equal(get('SELECT review_count FROM pieces WHERE id=?',scheduledId).review_count,0);assert.equal((await request('/api/community/public?id='+scheduledId)).response.status,404);
+await worker.scheduled({scheduledTime:releaseTime+7*86400000},env);const approvedPublic=await request('/api/community/public?id='+scheduledId);assert.equal(approvedPublic.response.status,200);assert.equal(approvedPublic.body.byline,'Anonymous');assert(!JSON.stringify(approvedPublic.body).includes('local-source@example.invalid'));
+const rejected=await request('/api/community/editor',{action:'reject',id:'source-reject',note:'Please develop the ending.'},editors[0].cookie);assert.equal(rejected.response.status,200);assert.equal((await request('/api/community/public?id='+rejected.body.id)).response.status,404);assert.equal(get('SELECT status FROM pieces WHERE id=?',rejected.body.id).status,'rejected');
+const immediate=await request('/api/community/editor',{action:'publish',id:'source-now',...prepared},editors[0].cookie);assert.equal(immediate.response.status,200,JSON.stringify(immediate.body));assert.equal((await request('/api/community/public?id='+immediate.body.id)).response.status,200);assert.equal(get('SELECT COUNT(*) AS n FROM audit WHERE actor=? AND action=?',editors[0].id,'editor:publish').n,1);
+ownedWorks.set('legacy-token-0',[{id:'source-schedule',title:'Claimed source'}]);const claimed=await request('/api/account',null,author.cookie);assert.equal(claimed.response.status,200);assert.equal(get('SELECT owner_id FROM pieces WHERE id=?',scheduledId).owner_id,author.id,'Private backend ownership proof claims an editor-prepared source');ownedWorks.delete('legacy-token-0');
+// Actual signed Apps Script integration: mirror ballots, totals and discussions.
+syncBackend=createBackend({accounts:true});syncBackend.context.PropertiesService.getScriptProperties().setProperty('TAMED_BRIDGE_SECRET',env.TAMED_BRIDGE_SECRET);
+assert.equal(syncBackend.post({action:'accountCommunitySync',events:[],timestamp:Date.now(),nonce:crypto.randomUUID(),signature:'0'.repeat(64)}).success,false);
+for(let i=0;i<30;i++)assert.equal((await request('/api/community/editor',{action:'sync'},editors[0].cookie)).body.synced,true);
+const ledger=syncBackend.sheets.get('TAMED Rating Ledger');assert(ledger.rows.length>1);assert(syncBackend.sheets.get('TAMED Rating Totals').rows.length>1);assert(ledger.rows.some(row=>row[7]==='Editor'));assert(ledger.rows.some(row=>row[7]==='Untamed'));const ledgerCount=ledger.rows.length;
+const mirrored=syncBackend.sheets.get('TAMED Discussions'),discussionIndex=mirrored.rows.findIndex(row=>String(row[0]).startsWith('comment:')&&row[2]==='editor-six');assert(discussionIndex>0);const removedId=mirrored.rows[discussionIndex][0];mirrored.deleteRow(discussionIndex+1);
+const suggestionIndex=mirrored.rows.findIndex(row=>String(row[0]).startsWith('suggestion:'));assert(suggestionIndex>0);const removedSuggestion=mirrored.rows[suggestionIndex][0];mirrored.deleteRow(suggestionIndex+1);
+const feedbackIndex=mirrored.rows.findIndex(row=>String(row[0]).startsWith('feedback:piece:public-feedback-piece:'));assert(feedbackIndex>0);const removedFeedback=mirrored.rows[feedbackIndex][0];mirrored.deleteRow(feedbackIndex+1);
+assert.equal((await request('/api/community/editor',{action:'sync'},editors[0].cookie)).body.synced,true);
+assert.equal(get('SELECT COUNT(*) AS n FROM comments WHERE id=?',removedId.slice(8)).n,0);assert.equal(get('SELECT COUNT(*) AS n FROM site_feedback WHERE id=?',removedSuggestion.slice(11)).n,0);assert.equal(get('SELECT state FROM sheet_records WHERE id=?',removedFeedback).state,'deleted');assert.equal((await request('/api/comments?article=public-feedback-piece')).body.feedback.length,2);
+assert.equal((await request('/api/community/editor',{action:'sync'},editors[0].cookie)).body.synced,true);assert(!mirrored.rows.some(row=>row[0]===removedId||row[0]===removedFeedback));assert.equal(ledger.rows.length,ledgerCount,'Retries never duplicate ratings');
+// Writer artwork is private and current; certificates have a persistent verification record.
+assert.equal((await request('/api/community/download?kind=poster&id='+scheduledId)).response.status,401);
+assert.equal((await request('/api/community/download?kind=poster&id='+scheduledId,null,reviewers[4].cookie)).response.status,403);
+const posterResponse=await worker.fetch(new Request('https://tamed.test/api/community/download?kind=poster&id='+scheduledId,{headers:{cookie:author.cookie}}),env);assert.equal(posterResponse.status,200);const poster=await posterResponse.text();assert(poster.includes('<svg'));assert(poster.includes('Source title source-schedule'));assert(poster.includes('Anonymous'));assert(!poster.includes(author.email));
+assert.equal((await request('/api/community/download?kind=certificate',null,reader.cookie)).response.status,403);
+const certificateUser=user(900);execute("UPDATE writer_rankings SET user_id=? WHERE writer_key='ranking-fixture-0'",certificateUser.id);for(let i=0;i<150;i++)execute('INSERT INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) VALUES(?,?,?,?,?,10,1,?)','certificate-vote-'+i,reviewers[3].id,'ranking-fixture-0','certificate-vote-'+i,'Local certificate fixture',now);
+env.ASSETS={fetch:async()=>new Response(fs.readFileSync('public/images/brand/founder-signature-fine.png'),{headers:{'content-type':'image/png'}})};
+const certificateResponse=await worker.fetch(new Request('https://tamed.test/api/community/download?kind=certificate',{headers:{cookie:certificateUser.cookie}}),env);assert.equal(certificateResponse.status,200,await certificateResponse.clone().text());const certificate=await certificateResponse.text();assert(certificate.includes('MD. MAHEDI HASAN ONU'));assert(certificate.includes('Real Name 900'));assert(certificate.includes('data:image/png;base64,'),'Certificate embeds the supplied founder signature');assert(!certificate.includes('@gmail.com'));
+const certificateId=get('SELECT id FROM certificate_issues WHERE user_id=?',certificateUser.id).id;const verified=(await request('/api/community/certificate?id='+certificateId)).body;assert.equal(verified.certificate.name,'Real Name 900');assert(!JSON.stringify(verified).includes(certificateUser.email));
+console.log('PASS: editor-only complete inbox and originals; zero-vote scheduled and immediate publication; rejection and audit; verified ownership claims; signed spreadsheet ledger and totals; sheet deletion tombstones; retry-safe sync; private posters and eligible verifiable certificates.');
+
+console.log('PASS: private personalised feeds; interests and reading isolation; actual badge counts; explicit public feedback consent and role ordering; public covers; ID-only suggestions, CSRF and spam limits.');
+
+console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; distinct immutable voters; editor-approved Thursday publication; no automatic vote threshold; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

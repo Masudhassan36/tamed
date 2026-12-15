@@ -19,7 +19,7 @@ const SESSION_MS = 24 * 60 * 60 * 1000;
 
 function doGet(e) {
   const params = (e && e.parameter) || {};
-  if (params.action === 'accountHealth') return json({ success: true, accountProtocol: typeof tamedAccountResponse === 'function' ? 1 : 0, bridgeProtocol: typeof tamedGoogleBridge === 'function' ? 2 : 0, bridgeConfigured: Boolean(PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET')) });
+  if (params.action === 'accountHealth') return json({ success: true, accountProtocol: typeof tamedAccountResponse === 'function' ? 1 : 0, bridgeProtocol: typeof tamedGoogleBridge === 'function' ? 2 : 0, editorProtocol: typeof tamedEditorAction === 'function' ? 1 : 0, sheetSyncProtocol: typeof tamedCommunitySync === 'function' ? 1 : 0, bridgeConfigured: Boolean(PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET')) });
   if (params.action === "verify") return verifyResponse(params);
   return json({ok:true, service:"TAMED submissions"});
 }

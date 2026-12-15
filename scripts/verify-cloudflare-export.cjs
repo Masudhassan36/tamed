@@ -36,6 +36,8 @@ for (const file of publicFiles) {
 const exportedFiles = walk('out');
 const browserScripts = exportedFiles.filter(file => file.endsWith('.js'));
 assert(browserScripts.reduce((bytes, file) => bytes + fs.statSync(file).size, 0) < 3_000_000, 'Manuscript archive may have entered browser JavaScript');
+assert(fs.existsSync('out/certificate.html'),'Certificate verification page missing');
+assert(fs.readFileSync('out/about.html','utf8').includes('MD. MAHEDI HASAN ONU'),'Founder credit missing');
 assert(fs.existsSync('out/feedback.html'),'Public feedback page missing');
 assert(fs.readFileSync('out/feedback.html','utf8').includes('tamed@bcwo.org'),'Feedback contact missing');
 assert(fs.readFileSync('out/index.html','utf8').includes('href="/feedback"'),'Feedback navigation missing');

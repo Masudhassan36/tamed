@@ -8,7 +8,7 @@ export default function Footer() {
       <div className="footer-inner">
         <div className="footer-brand">
           <Logo />
-          <p>Published by BCWO</p>
+          <p>Published by BCWO</p><p className="founder-credit">Founder &amp; developer<br/>MD. MAHEDI HASAN ONU</p>
         </div>
         <a href="mailto:tamed@bcwo.org">tamed@bcwo.org</a>
         <div className="footer-social" aria-label="Social media">

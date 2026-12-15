@@ -7,6 +7,7 @@ export interface Statement {
 }
 export interface Database { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown[]> }
 export type CommunityEnv = {
+ ASSETS?:{fetch(request:Request):Promise<Response>};
  DB?: Database; GOOGLE_CLIENT_ID?: string; TAMED_BRIDGE_SECRET?: string;
  GOOGLE_SCRIPT_URL?: string; COMMUNITY_ENABLED?: string; ROUNDTABLE_AUTO_PUBLISH?: string;
 };

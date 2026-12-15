@@ -10,7 +10,7 @@ export type WriterActivity = { id: string; articleId: string; type: 'like' | 'co
 export type AccountProfile = {
   registered?: boolean; editor?:boolean; penName?: string; penChangedAt?: number; untamed?: boolean; linkPending?: boolean;
   communityRank?: { rank: number | null; points: number; average: number | null; untamed: number } | null;
-  communityWorks?: { id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }[];
+  communityWorks?: { blueCount?:number;untamedCount?:number;editorialNote?:string; id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }[];
   comments?: { id: string; articleId: string; text: string; createdAt: string; href: string }[];
   name: string; registrationId: string; email: string; works: OwnedWork[];
   annotations: Annotation[]; ranks: WriterRank[]; activity: WriterActivity[];

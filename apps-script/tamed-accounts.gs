@@ -1,5 +1,9 @@
 /** TAMED writer accounts. Add alongside tamed-submission.gs in the TAMED project only. */
 const TAMED_ACCOUNT_SHEETS = {
+  ledger: ['TAMED Rating Ledger', ['Record ID','Kind','Piece ID','Title','Registration ID','Email','Name','Role','Rating','Weight','Feedback','Shared publicly','Created at']],
+  discussions: ['TAMED Discussions', ['Record ID','Kind','Piece ID / Target','Title','Registration ID','Email','Name','Role','Rating','Weight','Text','Shared publicly','Created at']],
+  syncIndex: ['TAMED Sync Index', ['Record ID','Kind','State']],
+  totals: ['TAMED Rating Totals', ['Piece ID','Title','Editorial average','Community weighted average','Editor votes','Untamed votes','Other writer votes','Community voters','Total points']],
   sessions: ['TAMED Account Sessions', ['Token hash', 'Owner key', 'Registration ID', 'Email', 'Expires', 'Activity read at']],
   reading: ['TAMED Reading Library', ['Owner key', 'Annotation ID', 'Annotation JSON', 'Updated at']],
   ownership: ['TAMED Writer Ownership', ['Submission ID', 'Registration ID', 'Verification email']],
@@ -50,12 +54,14 @@ function tamedAccountResponse(data) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return tamedAccountJson({ success: false, code: 'ACCOUNT_RATE_LIMIT' });
   try {
+    if (data.action === 'accountCommunitySync') return tamedCommunitySync(data);
     if (data.action === 'accountGoogleBridge') return tamedGoogleBridge(data);
     if (PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET') && ['accountStart', 'accountVerify'].includes(data.action)) return tamedAccountJson({ success: false, code: 'GOOGLE_SIGN_IN_REQUIRED' });
     if (data.action === 'accountStart') return tamedAccountStart(data);
     if (data.action === 'accountVerify') return tamedAccountVerify(data);
     const session = tamedAccountSession(data.token);
     if (!session) return tamedAccountJson({ success: false, code: 'ACCOUNT_SESSION_EXPIRED' });
+    if (data.action.indexOf('accountEditor') === 0) return tamedEditorAction(session,data);
     if (data.action === 'accountLogout') {
       tamedAccountSheet('sessions').getRange(session.row, 5).setValue(0);
       return tamedAccountJson({ success: true });
@@ -235,4 +241,37 @@ function tamedAccountDownload(session, id) {
   if (file.getSize() > MAX_ATTACHMENT_BYTES) return tamedAccountJson({ success: false, code: 'ACCOUNT_FILE_TOO_LARGE' });
   const blob = file.getBlob();
   return tamedAccountJson({ success: true, name: file.getName(), type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) });
+}
+
+/** Spreadsheet writes are authenticated service assertions, never public email claims. */
+function tamedCommunitySync(data) {
+  const secret=String(PropertiesService.getScriptProperties().getProperty('TAMED_BRIDGE_SECRET')||'').trim();
+  if(!secret||!Number.isSafeInteger(data.timestamp)||Math.abs(Date.now()-data.timestamp)>60000||!Array.isArray(data.events)||data.events.length>40||!/^[a-f0-9-]{36}$/.test(data.nonce||'')||!/^[a-f0-9]{64}$/.test(data.signature||''))return tamedAccountJson({success:false,code:'SYNC_AUTH'});
+  const expected=Array.from(Utilities.computeHmacSha256Signature(JSON.stringify([data.timestamp,data.nonce,data.events]),secret),value=>((value+256)%256).toString(16).padStart(2,'0')).join('');let difference=0;for(let i=0;i<64;i++)difference|=expected.charCodeAt(i)^data.signature.charCodeAt(i);if(difference)return tamedAccountJson({success:false,code:'SYNC_AUTH'});
+  const cache=CacheService.getScriptCache(),key='community-sync:'+data.nonce;if(cache.get(key))return tamedAccountJson({success:false,code:'SYNC_REPLAY'});cache.put(key,'used',120);
+  const ledger=tamedAccountSheet('ledger'),discussions=tamedAccountSheet('discussions'),index=tamedAccountSheet('syncIndex');
+  const indexRows=tamedAccountRows('syncIndex'),discussionIds=new Set(tamedAccountRows('discussions').map(row=>String(row[0]))),ledgerIds=new Set(tamedAccountRows('ledger').map(row=>String(row[0]))),known=new Map(indexRows.map((row,i)=>[String(row[0]),{kind:String(row[1]),state:String(row[2]),row:i+2}]));
+  const deleted=[];
+  for(const [id,item] of known)if(item.kind!=='rating'&&(item.state==='deleted'||!discussionIds.has(id))){if(item.state!=='deleted')index.getRange(item.row,3).setValue('deleted');item.state='deleted';deleted.push(id);}
+  const acknowledged=[];
+  for(const event of data.events){if(!event||typeof event.id!=='string'||event.id.length>250||!['rating','comment','feedback','suggestion'].includes(event.kind)||typeof event.text!=='string'||event.text.length>3000)continue;
+    const old=known.get(event.id);if(old&&old.state==='deleted'){acknowledged.push(event.id);continue;}
+    const ids=event.kind==='rating'?ledgerIds:discussionIds,sheet=event.kind==='rating'?ledger:discussions;
+    if(!ids.has(event.id)){sheet.appendRow([event.id,event.kind,event.article,event.title,event.registration,event.email,event.name,event.role,event.rating==null?'':event.rating,event.weight,cellText(event.text),event.shared,event.createdAt].map((value,i)=>[8,9,11].includes(i)?value:cellText(value)));ids.add(event.id);}
+    if(!old){index.appendRow([event.id,event.kind,'live']);known.set(event.id,{kind:event.kind,state:'live',row:index.getLastRow()});}acknowledged.push(event.id);
+  }
+  const totals=new Map();for(const row of tamedAccountRows('ledger')){const value=Number(row[8]),weight=Number(row[9])||1;if(!row[2]||!Number.isFinite(value))continue;const item=totals.get(String(row[2]))||{id:String(row[2]),title:String(row[3]),editor:0,editorN:0,blue:0,green:0,other:0,community:0,weight:0,total:0};item.total+=value*weight;if(row[7]==='Editor'||row[7]==='Editorial baseline'){item.editor+=value;item.editorN++;if(row[7]==='Editor')item.blue++;}else{item.community+=value*weight;item.weight+=weight;if(row[7]==='Untamed')item.green++;else item.other++;}totals.set(item.id,item);}
+  const summary=tamedAccountSheet('totals');if(summary.getLastRow()>1)summary.getRange(2,1,summary.getLastRow()-1,9).clearContent();const values=Array.from(totals.values(),item=>[item.id,cellText(item.title),item.editorN?item.editor/item.editorN:'',item.weight?item.community/item.weight:'',item.blue,item.green,item.other,item.green+item.other,item.total]);if(values.length)summary.getRange(2,1,values.length,9).setValues(values);
+  return tamedAccountJson({success:true,syncProtocol:1,acknowledged,deleted});
+}
+function tamedEditorSource(row){const preference=normalize(row[7]);return {id:String(row[0]),title:String(row[9]||'Untitled'),name:String(row[2]||''),email:String(row[4]||''),byline:preference.indexOf('anonymous')>=0?'Anonymous':preference.indexOf('pen')>=0?String(row[3]||row[2]||'Anonymous'):String(row[2]||row[3]||'Anonymous'),genre:String(row[8]||'fiction'),language:String(row[10]||'English'),status:String(row[13]||'Received'),hasManuscript:!!row[11],hasCover:!!row[12],submittedAt:row[1] instanceof Date?row[1].toISOString():String(row[1]||'')};}
+function tamedEditorAction(session,data){
+  if(!/^ed-\d{6}$/i.test(session.id))return tamedAccountJson({success:false,code:'EDITOR_ONLY'});
+  const sheet=SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(CONFIG.SUBMISSION_SHEET),records=sheet&&sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,14).getValues():[];
+  if(data.action==='accountEditorList'){const offset=Number.isSafeInteger(data.offset)&&data.offset>=0?data.offset:0;const all=records.filter(row=>row[0]).map(tamedEditorSource).reverse();return tamedAccountJson({success:true,editorProtocol:1,submissions:all.slice(offset,offset+100),nextOffset:offset+100<all.length?offset+100:null,total:all.length});}
+  const index=records.findIndex(row=>String(row[0])===data.id);if(index<0)return tamedAccountJson({success:false,code:'SUBMISSION_NOT_FOUND'});const row=records[index];
+  if(data.action==='accountEditorSubmission')return tamedAccountJson({success:true,editorProtocol:1,submission:tamedEditorSource(row)});
+  if(data.action==='accountEditorDecision'){if(!['schedule','publish','reject'].includes(data.decision))return tamedAccountJson({success:false});sheet.getRange(index+2,14).setValue(data.decision==='reject'?'Rejected':data.decision==='publish'?'Published':'Approved for Thursday');return tamedAccountJson({success:true,editorProtocol:1});}
+  if(data.action==='accountEditorFile'){const match=String(row[data.kind==='cover'?12:11]||'').match(/(?:\/d\/|[?&]id=)([a-zA-Z0-9_-]+)/);if(!match)return tamedAccountJson({success:false,code:'FILE_NOT_FOUND'});const file=DriveApp.getFileById(match[1]);if(file.getSize()>MAX_ATTACHMENT_BYTES)return tamedAccountJson({success:false,code:'FILE_TOO_LARGE'});const blob=file.getBlob();return tamedAccountJson({success:true,editorProtocol:1,name:file.getName(),type:blob.getContentType(),data:Utilities.base64Encode(blob.getBytes())});}
+  return tamedAccountJson({success:false,code:'INVALID_REQUEST'});
 }

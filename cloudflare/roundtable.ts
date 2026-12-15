@@ -4,7 +4,6 @@ import { ballotRole, editorSql } from './ballot-role';
 import { assert, json, rows, statement, type Database, type User } from './community-db';
 import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { ensureCommunitySchema } from './community-schema';
-export const PUBLICATION_REVIEWERS = 5;
 export const REVIEW_QUEUE_SIZE = 5;
 const ROTATION_MS = 15 * 60000;
 const sqlUuid = `lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||substr(lower(hex(randomblob(2))),2)||'-a'||substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6)))`;
@@ -23,7 +22,7 @@ export function publicationBoundary(now=Date.now()){const week=7*86400000;return
 export async function releaseReadyPieces(db: Database, now=Date.now()) {
  const cutoff=publicationBoundary(now);
  await db.batch([
-  statement(db,`UPDATE pieces SET score=(SELECT SUM(r.rating*r.weight)*1.0/SUM(r.weight) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),review_count=(SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),status='accepted',published_at=?,published_byline=(SELECT pen_name FROM users WHERE id=pieces.owner_id) WHERE status='pending' AND moderation='approved' AND consent_at>0 AND consent_at<=? AND ((SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0 AND r.created_at<=?)>=5 OR (SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1 AND r.rating>=6 AND r.created_at<=?)>=2)`,now,cutoff,cutoff,cutoff),
+  statement(db,`UPDATE pieces SET score=(SELECT SUM(r.rating*r.weight)*1.0/SUM(r.weight) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),review_count=(SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0),status='accepted',published_at=?,published_byline=COALESCE(published_byline,(SELECT pen_name FROM users WHERE id=pieces.owner_id)) WHERE status='pending' AND moderation='approved' AND consent_at>0 AND consent_at<=? AND EXISTS(SELECT 1 FROM editor_decisions d WHERE d.piece_id=pieces.id AND d.decision='schedule' AND d.decided_at<=?)`,now,cutoff,cutoff),
   statement(db,`INSERT OR IGNORE INTO article_owners(article_id,user_id) SELECT id,owner_id FROM pieces WHERE status='accepted' AND published_at=?`,now),
   statement(db,`INSERT OR IGNORE INTO activity(id,owner_id,article_id,type,text,created_at) SELECT 'published:'||id,owner_id,id,'publication','Your piece qualified for the Thursday release and is now published.',? FROM pieces WHERE status='accepted' AND published_at=?`,new Date(now).toISOString(),now),
  ]);
@@ -59,7 +58,7 @@ function refillStatement(db: Database, issueId: string, now: number, userId?: st
     (SELECT COUNT(*) FROM reviews r WHERE r.piece_id=p.id),
     RANDOM()) AS position
   FROM users u JOIN pieces p ON p.owner_id!=u.id
-  WHERE u.registration_id IS NOT NULL AND p.status='pending' AND p.moderation!='held' AND p.consent_at>0
+  WHERE u.registration_id IS NOT NULL AND p.status='pending' AND p.moderation!='held' AND NOT EXISTS(SELECT 1 FROM editor_sources es WHERE es.piece_id=p.id) AND p.consent_at>0
    AND (? IS NULL OR u.id=?) AND (? IS NULL OR p.id=?)
    AND NOT EXISTS(SELECT 1 FROM reviews r WHERE r.piece_id=p.id AND r.user_id=u.id)
    AND NOT EXISTS(SELECT 1 FROM assignments a WHERE a.piece_id=p.id AND a.reviewer_id=u.id AND a.extra=0)

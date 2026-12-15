@@ -31,6 +31,7 @@ export default function AboutPage() {
         <SectionTitle eyebrow="03 / Editorial principle" title="The work comes first." />
         <p className="institution-prose">Every submission is read for its own voice and intent. A writer&apos;s identity is not a measure of a work&apos;s worth. Anonymous publication is available to writers who want their words read without their name attached.</p>
       </section>
+      <section className="institution-section"><SectionTitle eyebrow="Founder & developer" title="MD. MAHEDI HASAN ONU" /><p className="institution-prose">Founded and developed by MD. MAHEDI HASAN ONU.</p></section>
       <section className="institution-section about-publisher">
         <SectionTitle eyebrow="04 / Published by" title="Bangladesh Creative Writing Olympiad" />
         <p className="institution-prose">TAMED is published by BCWO, an initiative supporting creative writing and literary expression.</p>
