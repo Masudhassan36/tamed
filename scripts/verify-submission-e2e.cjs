@@ -36,9 +36,11 @@ process.env.GOOGLE_SCRIPT_URL = endpoint;
     const clientPath = path.join(root, 'src/app/submit/upload.ts');
     delete require.cache[require.resolve(clientPath)];
     const client = require(clientPath);
-    for (const manuscriptSize of [64, 17_000_000]) {
-      const coverSize = manuscriptSize === 64 ? 64 : 3_000_000;
-      const manuscript = Buffer.alloc(manuscriptSize, 211), cover = Buffer.alloc(coverSize, 74);
+    for (const size of [64, 17_000_000, "written"]) {
+      const written=Buffer.from("TAMED-DOCUMENT/1\n# Chapter one\n\nA **bold** beginning. বাংলা লেখা।\n\n::note Take your time.\n\n![River](https://example.org/river.jpg)","utf8");
+      const manuscriptSize=size==="written"?written.length:size;
+      const coverSize = manuscriptSize < 1000 ? 64 : 3_000_000;
+      const manuscript = size==="written"?written:Buffer.alloc(manuscriptSize, 211), cover = Buffer.alloc(coverSize, 74);
       const session = new FormData();
       for (const [key, value] of Object.entries({ uploadId: crypto.randomUUID(), ...backend.credentials })) session.set(key, value);
       const begin = new FormData();
