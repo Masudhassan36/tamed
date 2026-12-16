@@ -1,4 +1,5 @@
 import AdSenseUnit from '@/components/AdSenseUnit';
+import FeaturedSlideshow from "@/components/FeaturedSlideshow";
 import PersonalFeed from '@/components/PersonalFeed';
 import Image from "next/image";
 import Link from "next/link";
@@ -26,6 +27,13 @@ export default function Home() {
   const latestArticles = publishedArticles.filter((article) => article.issue === latestIssue).sort(newestFirst);
   const lead = latestArticles[0];
   const featuredArticles = getFeaturedArticles();
+  const slides = (featuredArticles.length ? featuredArticles : latestArticles)
+    .filter(article => article.coverImage)
+    .slice(0, 5)
+    .map(article => ({
+      slug: article.slug, title: article.title, author: article.author || "",
+      genre: getFieldTitle(article.field), image: article.coverImage,
+    }));
   const alwaysRecommended = getAlwaysRecommendedArticles();
 
   return (
@@ -45,6 +53,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <FeaturedSlideshow slides={slides} />
 
       <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
       <div className="page-width"><AdSenseUnit placement="homeFeed"/></div>
