@@ -68,6 +68,33 @@ function user(index, registered = true) {
  return { id: userId, email: `fixture${index}@gmail.com`, cookie: '__Host-tamed-reader=' + token };
 }
 const author = user(0), reviewers = Array.from({ length: 24 }, (_, index) => user(index + 1)), reader = user(100, false);
+// Account drafts: actual authenticated Worker and SQLite, including two-device races.
+assert.equal((await request('/api/community/drafts')).response.status,401);
+assert.equal((await request('/api/community/drafts',null,reader.cookie)).response.status,403);
+const draftId=crypto.randomUUID(),draftBody={action:'save',id:draftId,revision:0,saveId:crypto.randomUUID(),title:'Unfinished chapter',text:'TAMED-DOCUMENT/1\n# A chapter\n\n**Words** and বাংলা লেখার খসড়া।',language:'Bengali',genre:'fiction'};
+const firstDraft=await request('/api/community/drafts',draftBody,author.cookie);assert.equal(firstDraft.response.status,200,JSON.stringify(firstDraft.body));assert.equal(firstDraft.body.draft.revision,1);
+assert.equal((await request('/api/community/drafts',draftBody,author.cookie)).body.draft.revision,1,'Lost response retry must not create another version');
+const secondDevice=await request('/api/community/drafts?id='+draftId,null,author.cookie);assert.equal(secondDevice.body.draft.text,draftBody.text);
+assert.equal((await request('/api/community/drafts?id='+draftId,null,reviewers[0].cookie)).response.status,404);
+assert.equal((await request('/api/community/drafts',{...draftBody,revision:1,saveId:crypto.randomUUID(),text:'Attempted overwrite by another account'},reviewers[0].cookie)).response.status,409);
+assert.equal((await request('/api/community/drafts?id='+draftId,null,author.cookie)).body.draft.text,draftBody.text);
+const newVersion={...draftBody,revision:1,saveId:crypto.randomUUID(),text:draftBody.text+'\n\nNew paragraph from the first device.'};assert.equal((await request('/api/community/drafts',newVersion,author.cookie)).body.draft.revision,2);
+const stale=await request('/api/community/drafts',{...draftBody,revision:1,saveId:crypto.randomUUID(),text:'The second device still has an old version.'},author.cookie);assert.equal(stale.response.status,409);
+assert.equal((await request('/api/community/drafts?id='+draftId,null,author.cookie)).body.draft.text,newVersion.text);
+assert.equal((await request('/api/community/drafts',{action:'delete',id:draftId,revision:1},author.cookie)).response.status,409,'Stale delete cannot remove a newer draft');
+const [raceA,raceB]=await Promise.all(['A','B'].map(suffix=>request('/api/community/drafts',{...newVersion,revision:2,saveId:crypto.randomUUID(),title:'Concurrent '+suffix},author.cookie)));assert.deepEqual([raceA.response.status,raceB.response.status].sort(),[200,409]);
+const copyId=crypto.randomUUID();assert.equal((await request('/api/community/drafts',{...draftBody,id:copyId,saveId:crypto.randomUUID(),title:'Separate copy'},author.cookie)).response.status,200);
+const summaries=(await request('/api/community/drafts',null,author.cookie)).body.drafts;assert(summaries.some(item=>item.id===copyId)&&summaries.some(item=>item.id===draftId));assert(summaries.every(item=>!('text' in item)));
+assert.equal((await request('/api/community/drafts',{...draftBody,id:crypto.randomUUID(),saveId:crypto.randomUUID(),text:'ক'.repeat(149970)},author.cookie)).response.status,200,'Large Bengali drafts fit the request body limit');
+assert.equal((await request('/api/community/drafts',{...draftBody,id:crypto.randomUUID(),saveId:crypto.randomUUID(),text:'x'.repeat(150001)},author.cookie)).response.status,400);
+assert.equal((await request('/api/community/drafts',{...draftBody,id:crypto.randomUUID(),saveId:crypto.randomUUID()},author.cookie,'https://evil.test')).response.status,403);
+assert.equal((await request('/api/community/drafts',{action:'delete',id:draftId,revision:3},author.cookie)).response.status,200);
+assert.equal((await request('/api/community/drafts?id='+draftId,null,author.cookie)).response.status,404);
+assert.equal((await request('/api/community/drafts',{...newVersion,revision:3,saveId:crypto.randomUUID()},author.cookie)).response.status,409,'Autosave from an old device cannot resurrect a deleted draft');
+for(let index=0;index<55;index++)execute('INSERT INTO writing_drafts(owner_id,id,title,text,language,genre,revision,last_save_id,updated_at) VALUES(?,?,?,?,?,?,1,?,?)',author.id,crypto.randomUUID(),'Draft '+index,'Private writing','English','poetry',crypto.randomUUID(),Date.now()+index);
+const draftPage=(await request('/api/community/drafts',null,author.cookie)).body;assert.equal(draftPage.drafts.length,50);assert.equal(draftPage.nextOffset,50);assert((await request('/api/community/drafts?offset=50',null,author.cookie)).body.drafts.length>=5);
+console.log('PASS: multiple private account drafts; cross-device reopen; retry-safe saves; stale and concurrent write protection; separate copies; no reviewer access; large Bengali documents; CSRF; revision-safe deletion and pagination.');
+
 const now = Date.now();
 const releaseTime=Math.floor((now-21600000)/(7*86400000))*(7*86400000)+21600000+7*86400000;
 execute('INSERT INTO issues(id,title,starts_at,ends_at,snapshot_ready) VALUES(?,?,?,?,1)', 'round-1', 'Round one', now, now + 604800000);

@@ -62,3 +62,7 @@
 .article-body ul { padding-left:1.5em; }
 .writing-toolbar button:focus-visible,.writing-editor-tabs button:focus-visible { outline:2px solid #606c35; outline-offset:3px; }
 @media(max-width:600px){.writing-toolbar button{min-height:2.5rem;}.writing-editor-tabs{gap:.6rem;}.writing-preview{padding:1rem;}}
+
+.account-drafts .draft-actions { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.draft-recovery { margin-block:1rem; padding:1rem; background:#ececdf; border-left:2px solid #777f48; }
+.draft-recovery button { text-decoration:underline; text-underline-offset:.2em; }
