@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS verification runner. */
 const { spawnSync } = require('node:child_process');
 for (const streaming of ['0', '1']) {
   console.log(streaming === '1' ? 'Testing streamed upload transport' : 'Testing legacy multipart compatibility');
@@ -15,6 +16,8 @@ if (!process.exitCode) {
   if(draftClient.status!==0){process.exitCode=draftClient.status??1;return;}
   const writingEditor=spawnSync(process.execPath,['scripts/verify-writing-editor.cjs'],{stdio:'inherit'});
   if(writingEditor.status!==0){process.exitCode=writingEditor.status??1;return;}
+  const profileSubmission=spawnSync(process.execPath,['scripts/verify-profile-submission.cjs'],{stdio:'inherit'});
+  if(profileSubmission.status!==0){process.exitCode=profileSubmission.status??1;return;}
   const adsense=spawnSync(process.execPath,['scripts/verify-adsense.cjs'],{stdio:'inherit'});
   if(adsense.status!==0){process.exitCode=adsense.status??1;return;}
   const shared=spawnSync(process.execPath,['scripts/verify-shared-appscript.cjs'],{stdio:'inherit'});

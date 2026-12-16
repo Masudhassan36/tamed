@@ -30,10 +30,13 @@ export default function ProfileSubmission({ profile, onSubmitted,initialDraft,on
   try { const imported=await importManuscript(file);if(writingSource(imported).length>149970)throw new Error('Shorten this draft to under 149,970 characters before importing.');setText(formattedWriting(imported)); setFile(file);receipt.current=undefined;snapshot.current=null;uploadId.current=crypto.randomUUID(); } catch (error) { setMessage((error as Error).message+' Your current draft has been kept.'); } finally { setBusy(false); }
  }
  async function submit(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault(); if (inFlight.current) return; if(writingSource(text).trim().length<30){setMessage('Write at least 30 characters before submitting.');return;}  inFlight.current = true; setBusy(true);
+  event.preventDefault(); if (inFlight.current) return; if(writingSource(text).trim().length<30){setMessage('Write at least 30 characters before submitting.');return;}  inFlight.current = true;
   try {
+   // Capture files before disabling the fieldset or yielding the submit event.
+   const data = new FormData(event.currentTarget);
+   setBusy(true);
    if(!await draft.saveNow({title,text,language,genre}))throw new Error('Save your account draft, or keep a separate copy if it changed on another device, before submitting.');
-   const data = new FormData(event.currentTarget); const cover = snapshot.current?.cover || data.get('coverImage'); const manuscript=snapshot.current?.manuscript || file || new File([text], 'tamed-manuscript.txt', {type:'text/plain'});
+   const cover = snapshot.current?.cover || data.get('coverImage'); const manuscript=snapshot.current?.manuscript || file || new File([text], 'tamed-manuscript.txt', {type:'text/plain'});
    if (!(cover instanceof File) || !cover.size || manuscript.size + cover.size > 20000000) throw new Error('Attach a cover; manuscript and cover must total under 20 MB.');
    await validateCover(cover, attachmentMetadata(cover).type);
    const coverData = await publicationCover(cover);
