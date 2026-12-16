@@ -38,28 +38,31 @@ export const metadata: Metadata = {
   ...(adsense.client?{other:{'google-adsense-account':adsense.client}}:{}),
   metadataBase: siteUrl ? new URL(siteUrl) : undefined,
   title: {
-    default: "TAMED™ | Literary Journal",
-    template: "%s | TAMED™",
+    default: "TAMEDT | Literary Journal",
+    template: "%s | TAMEDT",
   },
   description: "A literary journal for voices, ideas, and stories that refuse to remain silent.",
   openGraph: {
-    title: "TAMED™ | Literary Journal",
+    title: "TAMEDT | Literary Journal",
     description: "A literary journal for voices, ideas, and stories that refuse to remain silent.",
-    siteName: "TAMED™",
+    siteName: "TAMEDT",
     type: "website",
-    images: logoUrl ? [{ url: logoUrl, alt: "TAMED™ wordmark" }] : undefined,
+    images: logoUrl ? [{ url: logoUrl, alt: "TAMEDT wordmark" }] : undefined,
   },
   twitter: {
     card: "summary_large_image",
-    title: "TAMED™ | Literary Journal",
+    title: "TAMEDT | Literary Journal",
     description: "A literary journal for voices, ideas, and stories that refuse to remain silent.",
     images: logoUrl ? [logoUrl] : undefined,
   },
 };
 
+const restoreSiteTheme = 'try{const theme=localStorage.getItem("tamed.site-theme");if(theme==="light"||theme==="dark")document.documentElement.dataset.siteTheme=theme}catch{}';
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${readingSerif.variable} ${bengaliSerif.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${geistSans.variable} ${readingSerif.variable} ${bengaliSerif.variable}`}>
+      <head><script dangerouslySetInnerHTML={{ __html: restoreSiteTheme }} /></head>
       <body id="top">
         <AdSenseNavigationBoundary />
         <Navbar />
@@ -69,3 +72,4 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     </html>
   );
 }
+

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ThemeToggle from "@/components/ThemeToggle";
 import Logo from "@/components/Logo";
 import { FacebookIcon, InstagramIcon } from "@/components/Icons";
 import { editorialCategories } from "@/lib/content";
@@ -28,9 +29,10 @@ export default function Navbar() {
             </Link>
           ))}
         </nav>
-        <div className="social-placeholders" aria-label="Social media">
+        <div className="social-placeholders">
           <a href="https://www.instagram.com/tamed.81/" aria-label="TAMED on Instagram (@tamed.81)" title="@tamed.81"><InstagramIcon /></a>
           <span aria-label="Facebook" title="Facebook"><FacebookIcon /></span>
+          <ThemeToggle />
         </div>
       </div>
       <nav className="category-nav" aria-label="Browse categories">
@@ -41,3 +43,4 @@ export default function Navbar() {
     </header>
   );
 }
+
