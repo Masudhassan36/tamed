@@ -1,35 +1,11 @@
-import type { Metadata } from "next";
-import SectionTitle from "@/components/SectionTitle";
-
-export const metadata: Metadata = {
-  title: "Privacy",
-  description: "How TAMED™ handles writer information, anonymous publication, and submission privacy.",
-};
-
-export default function PrivacyPage() {
-  return (
-    <main className="legal-page page-width">
-      <header className="institution-header">
-        <p className="eyebrow">TAMED™ / Reader and writer information</p>
-        <h1>Privacy</h1>
-        <p>Writer identity belongs to the writer. Private contact details do not belong in a public byline.</p>
-      </header>
-      <section className="legal-section">
-        <SectionTitle eyebrow="01 / Information" title="What a submission may include" />
-        <p className="institution-prose">The submission preview asks for a name or pen name, email address, optional phone number, country, city, optional delivery address, publication preference, language, title, manuscript, and optional cover image. These fields describe the information a future submission service may request.</p>
-      </section>
-      <section className="legal-section">
-        <SectionTitle eyebrow="02 / Current preview" title="Nothing is transmitted" />
-        <p className="institution-prose">The current form is a front-end preview. It does not send submissions to TAMED or store the information entered. Do not enter sensitive personal information into a form unless and until an operational submission channel is clearly provided.</p>
-      </section>
-      <section className="legal-section">
-        <SectionTitle eyebrow="03 / Editorial use" title="Private details stay private" />
-        <p className="institution-prose">If a submission system is introduced, contact and delivery details are intended for the TAMED editorial team to assess and communicate about work, editorial feedback, publication, and selected physical gifts. These details are not part of a public author profile and must not be published.</p>
-      </section>
-      <section className="legal-section legal-final">
-        <SectionTitle eyebrow="04 / Anonymous publication" title="The work may appear without your name" />
-        <p className="institution-prose">Writers may request publication under their real name, a pen name, or anonymously. Choosing anonymous publication means TAMED will not display the writer&apos;s identity with the published work. Contact information, if later collected, remains separate from that public choice.</p>
-      </section>
-    </main>
-  );
-}
+import type {Metadata} from 'next';
+import {adsense} from '@/lib/adsense';
+import SectionTitle from '@/components/SectionTitle';
+export const metadata:Metadata={title:'Privacy',description:'How TAMED handles accounts, private drafts, submissions, reader activity and advertising.'};
+export default function PrivacyPage(){return <main className="legal-page page-width"><header className="institution-header"><p className="eyebrow">TAMED / Reader and writer information</p><h1>Privacy</h1><p>Private writing and contact details belong to the writer. They are separate from the public journal.</p></header>
+<section className="legal-section"><SectionTitle eyebrow="01 / Accounts" title="Information used to open your desk"/><p className="institution-prose">TAMED uses your registration ID, registered email and name to check writer or editor access. If you choose Google sign-in, we receive the account details needed to verify that sign-in, including your verified email and name. Essential session cookies keep you signed in. Additional IDs are checked against the same registered email before they can be linked.</p></section>
+<section className="legal-section"><SectionTitle eyebrow="02 / Writing" title="Drafts and submissions are stored"/><p className="institution-prose">Account drafts store your title, writing, formatting, category and language so you can continue on another device. Browser recovery copies may also be kept on your device. Drafts stay private to your account until you submit them. Submitted manuscripts, covers and contact details are retained for editorial consideration. Authorised editors can access submissions; assigned reviewers receive an anonymous review copy. Please remove identifying details from that copy.</p></section>
+<section className="legal-section"><SectionTitle eyebrow="03 / Reading and responses" title="Your saved reading and public choices"/><p className="institution-prose">Saved passages, bookmarks and personal reading notes are kept in your account. Reading activity, chosen interests, likes and saved pieces can help personalise recommendations. Public comments, submitted site feedback and ratings are recorded. Feedback marked for public sharing may appear with your public name and badge; private reviewer details remain separate. A verified certificate record displays the recipient’s name, recognition and recorded date, without publishing their registration ID or email.</p></section>
+<section className="legal-section"><SectionTitle eyebrow="04 / Publication" title="Choose how your name appears"/><p className="institution-prose">Published writing can use a real name, pen name or anonymous byline according to the publication preference. Your private contact information is not part of that byline. TAMED uses services provided by Google and Cloudflare to support sign-in, store writing and account records, serve the journal and protect it from abuse.</p></section>
+<section className="legal-section"><SectionTitle eyebrow="05 / Advertising" title="Google advertising and your choices"/><p className="institution-prose">{adsense.enabled?'Google AdSense is enabled on selected public journal pages.':'Google AdSense is being prepared for selected public journal pages. Advertising is not active at present.'} Private drafts, account desks and anonymous review pages do not contain ad placements.</p><p className="institution-prose">When advertising is enabled, third-party vendors, including Google, may use cookies to serve ads based on previous visits to this or other websites. Google’s advertising cookies allow it and its partners to serve personalised ads. Consent and privacy choices are provided through the configured advertising messages where required. Your private manuscript, draft, account ID and personal reading notes are not supplied as custom advertising data.</p><p className="institution-prose">You can manage personalised advertising through <a href="https://myadcenter.google.com/">Google My Ad Center</a> or explore participating vendors’ opt-out choices at <a href="https://www.aboutads.info/choices/">YourAdChoices</a>. Read <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites that use its services</a>.</p></section>
+<section className="legal-section legal-final"><SectionTitle eyebrow="06 / Contact" title="Questions and removal requests"/><p className="institution-prose">You can delete drafts and saved reading items using the account controls. To request removal or correction of a public comment, feedback, submitted work or account information, contact <a href="mailto:tamed@bcwo.org">tamed@bcwo.org</a> with the relevant reference. Include enough information for the editors to verify ownership. Security and operational records may also be retained to protect accounts and resolve issues.</p></section></main>;}

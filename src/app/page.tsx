@@ -1,3 +1,4 @@
+import AdSenseUnit from '@/components/AdSenseUnit';
 import PersonalFeed from '@/components/PersonalFeed';
 import Image from "next/image";
 import Link from "next/link";
@@ -46,6 +47,7 @@ export default function Home() {
       </section>
 
       <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
+      <div className="page-width"><AdSenseUnit placement="homeFeed"/></div>
       <div className="page-width"><TopRated compact /></div>
       <div className="page-width"><RoundtableCollection compact /></div>
       {lead && (

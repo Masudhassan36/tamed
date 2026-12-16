@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import AdSenseUnit from './AdSenseUnit';
 import ReaderCover from './ReaderCover';
 import ReadingLibrary from './ReadingLibrary';
 import { capturePosition, positionRange, type ReadingPosition } from "@/lib/reader-position";
@@ -224,6 +225,7 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
   };
 
   return (
+    <>
     <section ref={shell} className={`immersive-reader ${book ? 'reader--book' : 'reader--article'} ${quiet && !panel ? 'reader--quiet' : ''}`} data-theme={settings.theme} data-spread={settings.spread}
       style={{ '--reader-size': `${settings.size}px`, '--reader-leading': settings.spacing, '--reader-margin': `${settings.margins}px`, '--reader-font': fonts[settings.font] } as CSSProperties}
       aria-label={`${title} reader`} tabIndex={book ? 0 : undefined} onKeyDown={(event) => {
@@ -289,5 +291,7 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
       <span className="reader-sr-only" role="status">{notice}</span>
       {notice && <p className="reader-focus-message">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss focus message">×</button></p>}
     </section>
+    {!privateReading&&<AdSenseUnit placement="articleEnd"/>}
+    </>
   );
 }

@@ -52,3 +52,10 @@ const sectioned = fs.readFileSync('out/article/when-everyone-can-create-who-is-s
 assert(sectioned.includes('id="our-own-voice"'), 'Confirmed section links did not survive static export');
 assert(fs.readFileSync('out/submit.html', 'utf8').includes('Submit'), 'Submission page missing');
 console.log(`PASS: all ${articles.length} published articles contain the reader; ${publicFiles.length} public assets preserved byte-for-byte; ${exportedFiles.length} exported files fit free static-asset limits; section anchors and submission page retained.`);
+
+const adSettings=require('../src/config/adsense.json');
+if(adSettings.publisherId){const client=adSettings.publisherId.startsWith('ca-')?adSettings.publisherId:'ca-'+adSettings.publisherId;assert(fs.readFileSync('out/index.html','utf8').includes('name="google-adsense-account" content="'+client+'"'),'AdSense ownership meta tag missing');assert.equal(fs.readFileSync('out/ads.txt','utf8'),'google.com, '+client.slice(3)+', DIRECT, f08c47fec0942fa0\n');}
+for(const privatePage of ['account','login','submit','review','certificate']){const html=fs.readFileSync('out/'+privatePage+'.html','utf8');assert(!html.includes('class="journal-ad"'),'An ad placement leaked onto '+privatePage);assert(!html.includes('src="https://pagead2.googlesyndication.com/'),'An ad script leaked onto '+privatePage);}
+if(!adSettings.enabled)for(const article of articles){const html=fs.readFileSync(path.join('out/article',article.slug+'.html'),'utf8');assert(!html.includes('class="journal-ad"'),'Disabled ads left an empty placement');assert(!html.includes('src="https://pagead2.googlesyndication.com/'),'Ads loaded before activation');}
+assert(!fs.readFileSync('out/privacy.html','utf8').includes('Nothing is transmitted'),'The privacy policy still describes a disconnected preview');
+console.log('PASS: real AdSense ownership metadata and ads.txt; no inactive ad placeholders or third-party ad scripts; private desks excluded; live privacy disclosure.');

@@ -15,6 +15,8 @@ if (!process.exitCode) {
   if(draftClient.status!==0){process.exitCode=draftClient.status??1;return;}
   const writingEditor=spawnSync(process.execPath,['scripts/verify-writing-editor.cjs'],{stdio:'inherit'});
   if(writingEditor.status!==0){process.exitCode=writingEditor.status??1;return;}
+  const adsense=spawnSync(process.execPath,['scripts/verify-adsense.cjs'],{stdio:'inherit'});
+  if(adsense.status!==0){process.exitCode=adsense.status??1;return;}
   const shared=spawnSync(process.execPath,['scripts/verify-shared-appscript.cjs'],{stdio:'inherit'});
   if(shared.status!==0){process.exitCode=shared.status??1;return;}
   const roundtable = spawnSync(process.execPath, ['scripts/verify-roundtable.mjs'], { stdio: 'inherit' });

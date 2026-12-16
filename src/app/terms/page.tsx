@@ -20,7 +20,7 @@ export default function TermsPage() {
       </section>
       <section className="legal-section">
         <SectionTitle eyebrow="02 / Editorial review" title="Selection remains with the editors" />
-        <p className="institution-prose">TAMED reviews submissions and may request revisions before publication. Sending work does not guarantee selection or publication. The current form is a preview and does not transmit submissions.</p>
+        <p className="institution-prose">TAMED reviews submissions and may request revisions before publication. Sending work does not guarantee selection or publication. Approved pieces are scheduled by an editor for publication, normally on Thursday at noon Bangladesh time.</p>
       </section>
       <section className="legal-section">
         <SectionTitle eyebrow="03 / Copyright" title="The author retains ownership" />

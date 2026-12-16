@@ -1,3 +1,5 @@
+import AdSenseNavigationBoundary from '@/components/AdSenseNavigationBoundary';
+import {adsense} from '@/lib/adsense';
 import './writing-fonts.css';
 import type { Metadata } from "next";
 import localFont from "next/font/local";
@@ -33,6 +35,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
 const logoUrl = siteUrl ? new URL("/images/tamed-logo-social.png", siteUrl).toString() : undefined;
 
 export const metadata: Metadata = {
+  ...(adsense.client?{other:{'google-adsense-account':adsense.client}}:{}),
   metadataBase: siteUrl ? new URL(siteUrl) : undefined,
   title: {
     default: "TAMED™ | Literary Journal",
@@ -58,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${geistSans.variable} ${readingSerif.variable} ${bengaliSerif.variable}`}>
       <body id="top">
+        <AdSenseNavigationBoundary />
         <Navbar />
         {children}
         <Footer />
