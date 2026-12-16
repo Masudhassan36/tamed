@@ -37,16 +37,14 @@ export default function Home() {
   const alwaysRecommended = getAlwaysRecommendedArticles();
 
   return (
-    <main className="journal-home"><PersonalFeed/>
+    <main className="journal-home">
       <section className="issue-masthead" aria-labelledby="hero-title">
         <div className="page-width">
           <div className="issue-imprint">
             <span>Independent literary journal</span>
             <span>Issue {latestIssue} · <LiveDate initialDate={new Date().toISOString()} /></span>
           </div>
-          <h1 id="hero-title" className="issue-wordmark">
-            <Image src="/images/tamed-wordmark.svg" alt="TAMED" width={692} height={144} priority />
-          </h1>
+          <FeaturedSlideshow slides={slides} />
           <div className="issue-masthead-footer">
             <p>For voices, ideas, and stories that refuse to remain silent.</p>
             <Link href="#latest">Browse Issue {latestIssue} <span aria-hidden="true">↓</span></Link>
@@ -54,8 +52,7 @@ export default function Home() {
         </div>
       </section>
 
-      <FeaturedSlideshow slides={slides} />
-
+      <PersonalFeed />
       <HomeJournal articles={publishedArticles.map(toArticleCardData)} initialFeaturedSlugs={featuredArticles.map((article) => article.slug)} />
       <div className="page-width"><AdSenseUnit placement="homeFeed"/></div>
       <div className="page-width"><TopRated compact /></div>
