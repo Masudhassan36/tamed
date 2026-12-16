@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- Writer-linked images use arbitrary HTTPS hosts. */
+import { writingFontIds } from '../lib/writing-fonts';
 import { Fragment, type ReactNode } from 'react';
 import { DOCUMENT_PREFIX, imageLink, writingSource } from '../lib/writing-format';
 function inline(text: string, depth = 0): ReactNode {
@@ -17,7 +18,7 @@ export default function WritingBody({ text, privateReading = false }: { text: st
  if (!blocks) return <>{text.split(/\n\n+/).map((paragraph, index) => <p key={index} id={'passage-' + index} data-reader-block={'passage-' + index}>{paragraph}</p>)}</>;
  return <>{blocks.map((source, index) => {
   let block = source, font = '';
-  const face = block.match(/^::font (serif|sans|mono)\n/); if (face) { font = face[1]; block = block.slice(face[0].length); }
+  const face = block.match(/^::font ([a-z0-9-]+)\n/); if (face && writingFontIds.has(face[1])) { font = face[1]; block = block.slice(face[0].length); }
   const props = { id: 'passage-' + index, 'data-reader-block': 'passage-' + index, className: font ? 'writing-font-' + font : undefined };
   const heading = block.match(/^(#{1,3}) ([\s\S]+)$/), image = block.match(/^!\[([^\]\n]{0,300})\]\(([^\s)]+)\)$/);
   let node: ReactNode;

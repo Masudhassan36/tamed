@@ -6,8 +6,10 @@ export function ensureCommunitySchema(db: Database) {
  if (!pending) {
   pending = (async()=>{
    const installed=await db.prepare("SELECT value FROM integration_state WHERE key='community-schema-version'").first<{value:string}>().catch(()=>null);
-   if(installed?.value==='2026-12-16-drafts-1')return;
+   if(installed?.value==='2026-12-16-writing-room-1')return;
    await db.batch([
+   db.prepare('CREATE TABLE IF NOT EXISTS account_identities(registration_id TEXT PRIMARY KEY COLLATE NOCASE,user_id TEXT NOT NULL REFERENCES users(id),name TEXT NOT NULL,legacy_token TEXT NOT NULL,linked_at INTEGER NOT NULL)'),
+   db.prepare('CREATE TABLE IF NOT EXISTS editor_certificate_issues(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,registration_id TEXT NOT NULL,name TEXT NOT NULL,issued_at INTEGER NOT NULL,day TEXT NOT NULL,UNIQUE(user_id,registration_id,day))'),
    db.prepare('CREATE TABLE IF NOT EXISTS writing_drafts(owner_id TEXT NOT NULL REFERENCES users(id),id TEXT NOT NULL,title TEXT NOT NULL,text TEXT NOT NULL,language TEXT NOT NULL,genre TEXT NOT NULL,revision INTEGER NOT NULL,last_save_id TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(owner_id,id))'),
    db.prepare('CREATE INDEX IF NOT EXISTS writing_drafts_owner ON writing_drafts(owner_id,updated_at DESC,id)'),
    db.prepare(`CREATE TABLE IF NOT EXISTS editor_leases(source_id TEXT PRIMARY KEY,token TEXT NOT NULL,expires INTEGER NOT NULL)`),
@@ -34,7 +36,7 @@ export function ensureCommunitySchema(db: Database) {
    db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
    db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),
   ]);
-   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-16-drafts-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-16-writing-room-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
   })().catch(error => { ready.delete(db); throw error; });
   ready.set(db, pending);
  }

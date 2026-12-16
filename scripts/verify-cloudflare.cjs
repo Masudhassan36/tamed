@@ -13,6 +13,8 @@ if (!process.exitCode) {
   if(readingUI.status!==0){process.exitCode=readingUI.status??1;return;}
   const draftClient=spawnSync(process.execPath,['scripts/verify-draft-client.cjs'],{stdio:'inherit'});
   if(draftClient.status!==0){process.exitCode=draftClient.status??1;return;}
+  const writingEditor=spawnSync(process.execPath,['scripts/verify-writing-editor.cjs'],{stdio:'inherit'});
+  if(writingEditor.status!==0){process.exitCode=writingEditor.status??1;return;}
   const shared=spawnSync(process.execPath,['scripts/verify-shared-appscript.cjs'],{stdio:'inherit'});
   if(shared.status!==0){process.exitCode=shared.status??1;return;}
   const roundtable = spawnSync(process.execPath, ['scripts/verify-roundtable.mjs'], { stdio: 'inherit' });

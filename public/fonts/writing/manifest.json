@@ -1,0 +1,142 @@
+[
+  {
+    "id": "lora",
+    "name": "Lora",
+    "license": "lora-OFL.txt"
+  },
+  {
+    "id": "merriweather",
+    "name": "Merriweather",
+    "license": "merriweather-OFL.txt"
+  },
+  {
+    "id": "libre-baskerville",
+    "name": "Libre Baskerville",
+    "license": "libre-baskerville-OFL.txt"
+  },
+  {
+    "id": "playfair-display",
+    "name": "Playfair Display",
+    "license": "playfair-display-OFL.txt"
+  },
+  {
+    "id": "cormorant-garamond",
+    "name": "Cormorant Garamond",
+    "license": "cormorant-garamond-OFL.txt"
+  },
+  {
+    "id": "eb-garamond",
+    "name": "EB Garamond",
+    "license": "eb-garamond-OFL.txt"
+  },
+  {
+    "id": "crimson-pro",
+    "name": "Crimson Pro",
+    "license": "crimson-pro-OFL.txt"
+  },
+  {
+    "id": "spectral",
+    "name": "Spectral",
+    "license": "spectral-OFL.txt"
+  },
+  {
+    "id": "literata",
+    "name": "Literata",
+    "license": "literata-OFL.txt"
+  },
+  {
+    "id": "vollkorn",
+    "name": "Vollkorn",
+    "license": "vollkorn-OFL.txt"
+  },
+  {
+    "id": "alegreya",
+    "name": "Alegreya",
+    "license": "alegreya-OFL.txt"
+  },
+  {
+    "id": "source-serif-4",
+    "name": "Source Serif 4",
+    "license": "source-serif-4-OFL.txt"
+  },
+  {
+    "id": "noto-serif",
+    "name": "Noto Serif",
+    "license": "noto-serif-OFL.txt"
+  },
+  {
+    "id": "bitter",
+    "name": "Bitter",
+    "license": "bitter-OFL.txt"
+  },
+  {
+    "id": "dm-serif-display",
+    "name": "DM Serif Display",
+    "license": "dm-serif-display-OFL.txt"
+  },
+  {
+    "id": "inter",
+    "name": "Inter",
+    "license": "inter-OFL.txt"
+  },
+  {
+    "id": "dm-sans",
+    "name": "DM Sans",
+    "license": "dm-sans-OFL.txt"
+  },
+  {
+    "id": "nunito-sans",
+    "name": "Nunito Sans",
+    "license": "nunito-sans-OFL.txt"
+  },
+  {
+    "id": "work-sans",
+    "name": "Work Sans",
+    "license": "work-sans-OFL.txt"
+  },
+  {
+    "id": "manrope",
+    "name": "Manrope",
+    "license": "manrope-OFL.txt"
+  },
+  {
+    "id": "josefin-sans",
+    "name": "Josefin Sans",
+    "license": "josefin-sans-OFL.txt"
+  },
+  {
+    "id": "space-grotesk",
+    "name": "Space Grotesk",
+    "license": "space-grotesk-OFL.txt"
+  },
+  {
+    "id": "ibm-plex-mono",
+    "name": "IBM Plex Mono",
+    "license": "ibm-plex-mono-OFL.txt"
+  },
+  {
+    "id": "inconsolata",
+    "name": "Inconsolata",
+    "license": "inconsolata-OFL.txt"
+  },
+  {
+    "id": "noto-serif-bengali",
+    "name": "Noto Serif Bengali",
+    "license": "noto-serif-bengali-OFL.txt"
+  },
+  {
+    "id": "noto-sans-bengali",
+    "name": "Noto Sans Bengali",
+    "license": "noto-sans-bengali-OFL.txt"
+  },
+  {
+    "id": "hind-siliguri",
+    "name": "Hind Siliguri",
+    "license": "hind-siliguri-OFL.txt"
+  },
+  {
+    "id": "baloo-da-2",
+    "name": "Baloo Da 2",
+    "license": "baloo-da-2-OFL.txt"
+  }
+]

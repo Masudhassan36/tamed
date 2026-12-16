@@ -1,13 +1,21 @@
+import {bridge} from './community-auth';
+import {isEditorId} from '../src/lib/editor-role';
 import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { archiveScores } from './archive-scores';
 import { publishedCards } from './published-cards';
 import { updateRankings } from './roundtable';
-import { posterSvg,certificateSvg } from '../src/lib/writer-artwork';
+import { posterSvg,certificateSvg,editorCertificateSvg } from '../src/lib/writer-artwork';
 import { assert,id,json,statement,type CommunityEnv,type User } from './community-db';
 async function imageData(env:CommunityEnv,path:string){if(!env.ASSETS)return undefined;const response=await env.ASSETS.fetch(new Request('https://www.tamed.online'+path));if(!response.ok)return undefined;const type=response.headers.get('content-type')?.split(';')[0]||'image/png';if(!['image/png','image/jpeg','image/webp'].includes(type))return undefined;const bytes=new Uint8Array(await response.arrayBuffer());if(bytes.length>3000000)return undefined;let binary='';for(let i=0;i<bytes.length;i+=8000)binary+=String.fromCharCode(...bytes.subarray(i,i+8000));return 'data:'+type+';base64,'+btoa(binary);}
 export async function writerDownload(env:CommunityEnv,user:User,url:URL){
  await updateRankings(env.DB!);const current=await statement(env.DB!,'SELECT rank,rank_points,untamed FROM users WHERE id=?',user.id).first<{rank:number|null;rank_points:number;untamed:number}>();const date=new Date().toLocaleDateString('en-GB',{timeZone:'Asia/Dhaka'});let svg:string,filename:string;
- if(url.searchParams.get('kind')==='certificate'){
+ if(url.searchParams.get('kind')==='editor-certificate'){
+  const alias=isEditorId(user.registration_id)?{registration_id:user.registration_id,legacy_token:user.legacy_token}:await statement(env.DB!,'SELECT registration_id,legacy_token FROM editor_links WHERE user_id=? AND active=1',user.id).first<{registration_id:string;legacy_token:string}>();assert(alias,'Editor certificates are available to authorised editors.',403);
+  const checked=await bridge(env,user.email,alias.legacy_token,alias.registration_id);assert(checked.registered&&isEditorId(checked.registrationId),'Reconnect your authorised editor ID to download this certificate.',403);
+  const signature=await imageData(env,'/images/brand/founder-signature-fine.png');assert(signature,'The signed certificate is temporarily unavailable. Please try again.',503);const day=new Date(Date.now()+21600000).toISOString().slice(0,10);
+  await statement(env.DB!,'INSERT OR IGNORE INTO editor_certificate_issues(id,user_id,registration_id,name,issued_at,day) VALUES(?,?,?,?,?,?)',id(),user.id,checked.registrationId,checked.name||user.real_name,Date.now(),day).run();const issue=await statement(env.DB!,'SELECT id,name,issued_at FROM editor_certificate_issues WHERE user_id=? AND registration_id=? AND day=?',user.id,checked.registrationId,day).first<{id:string;name:string;issued_at:number}>();assert(issue,'Certificate could not be prepared.',503);svg=editorCertificateSvg({name:issue.name,date:new Date(issue.issued_at).toLocaleDateString('en-GB',{timeZone:'Asia/Dhaka'}),id:issue.id,signature});filename='TAMED-Editor-certificate.svg';
+ }else if(url.searchParams.get('kind')==='certificate'){
+
   assert(current?.untamed&&current.rank,'Untamed certificates are available to writers currently in the top 10%.',403);
   const signature=await imageData(env,'/images/brand/founder-signature-fine.png');assert(signature,'The signed certificate is temporarily unavailable. Please try again.',503);
   const day=new Date(Date.now()+21600000).toISOString().slice(0,10);await statement(env.DB!,'INSERT OR IGNORE INTO certificate_issues(id,user_id,name,rank,points,issued_at,day) VALUES(?,?,?,?,?,?,?)',id(),user.id,user.real_name,current.rank,current.rank_points,Date.now(),day).run();const issue=await statement(env.DB!,'SELECT * FROM certificate_issues WHERE user_id=? AND day=?',user.id,day).first<{id:string;name:string;rank:number;points:number;issued_at:number}>();assert(issue,'Certificate could not be prepared.',503);
@@ -20,4 +28,4 @@ export async function writerDownload(env:CommunityEnv,user:User,url:URL){
  }
  return new Response(svg,{headers:{'content-type':'image/svg+xml; charset=utf-8','content-disposition':'attachment; filename="'+filename+'"','cache-control':'private, no-store','content-security-policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",'x-content-type-options':'nosniff'}});
 }
-export async function verifyCertificate(env:CommunityEnv,certificateId:string){assert(/^[a-f0-9-]{36}$/i.test(certificateId),'Certificate not found.',404);const issue=await statement(env.DB!,'SELECT id,name,rank,points,issued_at AS issuedAt FROM certificate_issues WHERE id=?',certificateId).first();assert(issue,'Certificate not found.',404);return json({certificate:issue,description:'Untamed recognition reflects the writer’s ranking on the recorded date.'});}
+export async function verifyCertificate(env:CommunityEnv,certificateId:string){assert(/^[a-f0-9-]{36}$/i.test(certificateId),'Certificate not found.',404);const recognition=await statement(env.DB!,'SELECT id,name,rank,points,issued_at AS issuedAt FROM certificate_issues WHERE id=?',certificateId).first();if(recognition)return json({certificate:{...recognition,kind:'untamed'},description:'Untamed recognition reflects the writer’s ranking on the recorded date.'});const editor=await statement(env.DB!,'SELECT id,name,issued_at AS issuedAt FROM editor_certificate_issues WHERE id=?',certificateId).first();assert(editor,'Certificate not found.',404);return json({certificate:{...editor,kind:'editor'},description:'This certificate records an authorised TAMED editor appointment on the date shown.'});}

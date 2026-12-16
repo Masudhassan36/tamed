@@ -66,3 +66,37 @@
 .account-drafts .draft-actions { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
 .draft-recovery { margin-block:1rem; padding:1rem; background:#ececdf; border-left:2px solid #777f48; }
 .draft-recovery button { text-decoration:underline; text-underline-offset:.2em; }
+/* Focused writing room: controls stay outside the manuscript scroll surface. */
+.writing-editor-header { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1.2rem 1.5rem; border-bottom:1px solid #dedbd1; }
+.writing-editor-header .eyebrow { margin:0 0 .4rem; font-size:.65rem; }
+.writing-editor-header h3 { margin:0; font:1.25rem/1.3 Georgia,serif; max-width:45ch; overflow-wrap:anywhere; }
+.writing-room-actions,.writing-tool-group { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+.writing-room-actions button { border:1px solid #d4d2c6; border-radius:4px; padding:.5rem .7rem; font-size:.8rem; }
+.writing-editor-tabs > div { display:flex; gap:1rem; }
+.submission-form .writing-toolbar,.writing-toolbar { display:block; padding:.65rem 1rem; }
+.writing-tool-group { padding:.35rem 0; }
+.writing-type-controls { gap:1rem; }
+.writing-type-controls label { font-size:.75rem; }
+.writing-type-controls select { width:auto; padding:.35rem .5rem; }
+.writing-content-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.writing-editor textarea { outline-offset:5px; tab-size:4; }
+.writing-editor-footer { display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; border-top:1px solid #dedbd1; padding:.8rem 1rem; font-size:.72rem; color:#66685c; }
+.writing-editor.is-fullscreen { position:fixed; inset:0; z-index:10000; margin:0; width:100%; height:100dvh; display:flex; flex-direction:column; border:0; border-radius:0; background:#fbfaf5; isolation:isolate; }
+.writing-editor.is-fullscreen .writing-editor-header { flex:none; padding:.7rem 1.5rem; }
+.writing-editor.is-fullscreen .writing-editor-tabs { flex:none; padding:.65rem 1.5rem; }
+.writing-editor.is-fullscreen .writing-toolbar { flex:none; margin:0; max-height:34vh; overflow:auto; }
+.writing-editor.is-fullscreen .writing-content-scroll { flex:1; display:flex; flex-direction:column; padding:0 clamp(1rem,5vw,5rem); }
+.writing-editor.is-fullscreen .writing-canvas-label { flex:1; display:flex; flex-direction:column; width:100%; max-width:84ch; margin:auto; min-height:0; padding:1rem 0; }
+.writing-editor.is-fullscreen textarea { flex:1; min-height:8rem; height:100%; resize:none; margin:0; padding:1rem .3rem; }
+.writing-editor.is-fullscreen .writing-preview { max-width:80ch; width:100%; margin:auto; min-height:100%; }
+.writing-editor.is-fullscreen .writing-image-form { max-height:28vh; overflow:auto; flex:none; }
+.writing-editor.is-fullscreen .writing-editor-footer { flex:none; }
+.writing-canvas-caption { font-size:.7rem; text-transform:uppercase; letter-spacing:.12em; color:#858576; }
+@media(max-width:650px){.writing-editor-header{align-items:flex-start;flex-direction:column;padding:1rem;}.writing-room-actions{width:100%;}.writing-editor-tabs{flex-wrap:wrap;}.writing-type-controls{gap:.6rem;}.writing-editor.is-fullscreen .writing-editor-header h3{font-size:1rem;}.writing-editor.is-fullscreen .writing-toolbar{max-height:30vh;}.writing-editor.is-fullscreen .writing-content-scroll{padding:0 1rem;}.writing-editor-footer span{font-size:.65rem;}}
+
+.identity-switcher { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; padding:1rem 0; border-bottom:1px solid #d8d8cd; }
+.identity-switcher label { display:grid; gap:.4rem; font-size:.8rem; }
+.identity-switcher select,.identity-switcher input { padding:.6rem; border:1px solid #b7b9a7; max-width:100%; background:transparent; color:inherit; }
+.identity-switcher form { flex-basis:100%; display:grid; gap:.8rem; max-width:38rem; }
+.identity-switcher > p { flex-basis:100%; font-size:.8rem; margin:0; }
+.editor-certificate-card .certificate-mark { color:#245e9b; }

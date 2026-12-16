@@ -1,3 +1,4 @@
+import {rememberIdentity} from './account-identities';
 import { isEditorId } from '../src/lib/editor-role';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { cookies } from './cookies';
@@ -132,13 +133,14 @@ export async function registrationLogin(request: Request, env: CommunityEnv, dat
  const link = await bridge(env, email, null, registrationId);
  assert(link.registered && link.registrationId?.trim().toLowerCase() === registrationId.toLowerCase(), 'Those details do not match an active registration.', 401);
  const user = await statement(env.DB!, 'SELECT * FROM users WHERE email=?', email).first<User & { google_sub: string }>();
+ if(user){await rememberIdentity(env,user.id,{registered:!!user.registration_id,registrationId:user.registration_id||undefined,token:user.legacy_token||undefined,name:user.real_name});await rememberIdentity(env,user.id,link);}
  if(user?.registration_id && user.registration_id.toLowerCase()!==link.registrationId.toLowerCase() && isEditorId(link.registrationId)){
   // Keep the writer registration/session so private manuscripts stay accessible.
   const primary=await bridge(env,email,user.legacy_token,user.registration_id);
   if(primary.registered){await statement(env.DB!,`INSERT INTO editor_links(user_id,registration_id,legacy_token,active,linked_at) VALUES(?,?,?,1,?) ON CONFLICT(user_id) DO UPDATE SET registration_id=excluded.registration_id,legacy_token=excluded.legacy_token,active=1,linked_at=excluded.linked_at`,user.id,link.registrationId,link.token,Date.now()).run();return finishLogin(env,user.google_sub,email,link.name||user.real_name,primary,user);}
   return finishLogin(env,user.google_sub,email,link.name||user.real_name,link,user);
  }
- assert(!user?.registration_id || user.registration_id.toLowerCase() === link.registrationId.toLowerCase(), 'This email has more than one linked registration. Please contact TAMED.', 409);
+
  return finishLogin(env, user?.google_sub || 'registration:' + registrationId.toLowerCase(), email, link.name || 'Writer', link, user);
 }
 export async function logout(env: CommunityEnv) {

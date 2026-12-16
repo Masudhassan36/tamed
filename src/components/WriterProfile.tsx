@@ -10,6 +10,7 @@ import ScoreSummary from './ScoreSummary';
 import RatingBadge from './RatingBadge';
 import AuthorRatingGraph from './AuthorRatingGraph';
 import UntamedBadge from './UntamedBadge';
+import IdentitySwitcher from './IdentitySwitcher';
 import RegistrationLink from './RegistrationLink';
 import { scoreText } from '@/lib/roundtable-client';
 const EditorDesk=dynamic(()=>import('./EditorDesk'),{loading:()=> <p>Opening editor desk…</p>});
@@ -89,6 +90,7 @@ export default function WriterProfile() {
   return <div className="writer-profile">
     {(profile.linkPending || !profile.registered) && <RegistrationLink email={profile.email} pending={!!profile.linkPending} onLinked={setProfile} />}
     <header className="writer-profile-header"><div><p className="eyebrow">{profile.registered ? 'Your writing desk' : 'Your reading space'}</p><h1>{profile.penName || profile.name}</h1>{profile.editor?<UntamedBadge editor />:profile.untamed?<UntamedBadge />:null}<p>{profile.registrationId || 'Reader'} <span>· {profile.email}</span></p></div><button type="button" className="writer-text-button" onClick={logout}>Sign out</button></header>
+    {profile.registered&&<IdentitySwitcher profile={profile} onSwitched={setProfile}/>}
     {!profile.registered && <section className="roundtable-panel"><h2>Your next chapter starts with BCWO</h2><p>You can like, comment and save reading passages. Register with the same email to unlock submissions and anonymous reviewing.</p><a className="button" href="https://www.bcwo.org/">Explore BCWO ↗</a></section>}
     {profile.communityRank?.rank && <p className="community-score">Rank #{profile.communityRank.rank} · {profile.communityRank.points} total points · {scoreText(profile.communityRank.average)} writer average</p>}
     <section className="writer-stats" aria-label="Your writing statistics"><div><strong>{profile.works.length + (profile.communityWorks?.length || 0)}</strong><span>Submitted pieces</span></div><div><strong>{published.length + (profile.communityWorks?.filter(work => work.status === 'accepted').length || 0)}</strong><span>Published</span></div><div><strong>{profile.libraryTotal ?? profile.annotations.length}</strong><span>Saved passages</span></div><div><strong>{profile.likes.reduce((sum, item) => sum + item.count, 0)}</strong><span>Likes on your work</span></div></section>
