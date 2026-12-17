@@ -12,6 +12,7 @@ import issueSixRecords from "./issue6-articles.json";
 import issueSevenRecords from "./issue7-articles.json";
 import issueEightRecords from "./issue8-articles.json";
 import issueNineRecords from "./issue9-articles.json";
+import issueTenRecords from "./issue10-articles.json";
 import manuscriptFormatRecords from "./manuscript-formats.json";
 import { findCategory } from "./content";
 import type { CategorySlug } from "./content";
@@ -229,6 +230,7 @@ const publishedFeed = [
   ...(issueSevenRecords as unknown as Article[]),
   ...(issueEightRecords as unknown as Article[]),
   ...(issueNineRecords as unknown as Article[]),
+  ...(issueTenRecords as unknown as Article[]),
 ].map((article) => {
   const paragraphs = (manuscriptFormatRecords as unknown as Record<string, ManuscriptParagraph[]>)[article.id];
   const author = article.author?.toLowerCase() === "nafiz-bin-hafiz" ? "Nafiz-Bin-Hafiz" : article.author;
@@ -319,3 +321,4 @@ export function toArticleCardData(article: Article): ArticleCardData {
     issue: article.issue,
   };
 }
+
