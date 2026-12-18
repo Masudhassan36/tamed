@@ -25,8 +25,8 @@ export async function profile(env: CommunityEnv, user: User) {
  }
  const db = env.DB!;
  if (!user.pen_changed_at && legacy.works.some(work => sobuArticleIds.has(work.id))) {
-  const result = await statement(db, "UPDATE users SET pen_name='sobu' WHERE id=? AND pen_changed_at=0 AND pen_name<>'sobu'", user.id).run();
-  if (result.meta.changes) user = { ...user, pen_name: 'sobu' };
+  const result = await statement(db, "UPDATE users SET pen_name='Sobu' WHERE id=? AND pen_changed_at=0 AND pen_name<>'Sobu'", user.id).run();
+  if (result.meta.changes) user = { ...user, pen_name: 'Sobu' };
  }
  const works = legacy.works.map(work => {
   const published = getPublishedSummary(work.id);

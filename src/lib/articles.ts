@@ -234,7 +234,7 @@ const publishedFeed = [
   ...(issueTenRecords as unknown as Article[]),
 ].map((article) => {
   const paragraphs = (manuscriptFormatRecords as unknown as Record<string, ManuscriptParagraph[]>)[article.id];
-  const author = sobuArticleIds.has(article.id) && article.authorType !== "anonymous" ? "sobu" : article.author?.toLowerCase() === "nafiz-bin-hafiz" ? "Nafiz-Bin-Hafiz" : article.author;
+  const author = sobuArticleIds.has(article.id) && article.authorType !== "anonymous" ? "Sobu" : article.author?.toLowerCase() === "nafiz-bin-hafiz" ? "Nafiz-Bin-Hafiz" : article.author;
   const manuscript = paragraphs ?? article.manuscriptParagraphs;
   if (article.id === "TMD-20261217-155037-9258") {
     return {
