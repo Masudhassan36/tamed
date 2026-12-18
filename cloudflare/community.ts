@@ -1,3 +1,4 @@
+import { writerBulletin } from './writer-bulletin';
 import {accountIdentities} from './account-identities';
 import {writingDrafts} from './writing-drafts';
 import {privateNotifications} from './writer-notifications';
@@ -32,6 +33,10 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   if(path==='/api/community/identities')return await accountIdentities(env,(await currentUser(env))!,data);
   if(path==='/api/community/drafts')return await writingDrafts(env.DB,(await currentUser(env))!,url,data);
   if(path==='/api/community/notifications'){const owner=await currentUser(env);return json({activity:await privateNotifications(env.DB!,owner!)});}
+  if(path==='/api/community/bulletin') {
+   const user = data && data.action !== 'vote' ? await requireEditor(env) : await requireWriter(env);
+   return await writerBulletin(env.DB, user, data);
+  }
   if(path==='/api/community/editor')return await editorDesk(env,await requireEditor(env),url,data);
   if(path==='/api/community/editor-copy'){const editor=await requireEditor(env);return await editorCopy(env,editor,url.searchParams.get('id')||'');}
   if(path==='/api/community/download'&&!data)return await writerDownload(env,await requireWriter(env),url);

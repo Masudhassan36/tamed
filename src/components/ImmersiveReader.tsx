@@ -7,10 +7,10 @@ import ReaderCover from './ReaderCover';
 import ReadingLibrary from './ReadingLibrary';
 import { capturePosition, positionRange, type ReadingPosition } from "@/lib/reader-position";
 
-type Settings = { mode: 'book' | 'article'; theme: 'paper' | 'sepia' | 'warm' | 'dark'; font: 'literary' | 'classic' | 'sans' | 'mono'; size: number; spacing: number; margins: number; spread: boolean };
+type Settings = { mode: 'book' | 'article'; theme: 'site' | 'paper' | 'sepia' | 'warm' | 'dark'; font: 'literary' | 'classic' | 'sans' | 'mono'; size: number; spacing: number; margins: number; spread: boolean; explicitTheme?: boolean };
 type Section = { id: string; title: string };
 type Bookmark = { position: ReadingPosition; label: string };
-const defaults: Settings = { mode: 'book', theme: 'paper', font: 'literary', size: 21, spacing: 1.7, margins: 32, spread: false };
+const defaults: Settings = { mode: 'book', theme: 'site', font: 'literary', size: 21, spacing: 1.7, margins: 32, spread: false };
 const fonts = { literary: 'var(--serif)', classic: 'Georgia, var(--font-reading-bengali), serif', sans: 'var(--sans), var(--font-reading-bengali)', mono: '"Courier New", var(--font-reading-bengali), monospace' };
 const initialPosition: ReadingPosition = { block: 'reading-start', offset: 0 };
 function pageStride(view: HTMLElement): number {
@@ -192,7 +192,7 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
 
   const update = (patch: Partial<Settings>) => {
     savePosition();
-    const next = { ...settings, ...patch };
+    const next = { ...settings, ...patch, explicitTheme: patch.theme ? true : settings.explicitTheme };
     setSettings(next);
     writeStored('tamed-reader-settings', next);
     setQuiet(false);
@@ -256,7 +256,7 @@ export default function ImmersiveReader({ slug, title, coverImage, imageAlt, chi
           <p className="reader-panel-note">Open Highlights & notes for your reading library. Earlier device bookmarks appear below.</p>
           {bookmarks.map((item, index) => <div className="reader-bookmark" key={`${item.position.block}-${item.position.offset}`}><button type="button" onClick={() => jump(item.position)}>{item.label}</button><button type="button" aria-label={`Remove bookmark ${index + 1}`} onClick={() => { const next = bookmarks.filter((_, i) => i !== index); setBookmarks(next); writeStored(`${storageKey}:bookmarks`, next); }}>×</button></div>)}
         </> : <>
-          <fieldset><legend>Page colour</legend><div className="reader-theme-options">{(['paper', 'warm', 'sepia', 'dark'] as const).map((theme) => <button type="button" key={theme} data-swatch={theme} aria-pressed={settings.theme === theme} onClick={() => update({ theme })}>{theme === 'warm' ? 'Warm paper' : theme}</button>)}</div></fieldset>
+          <fieldset><legend>Page colour</legend><div className="reader-theme-options">{(['site', 'paper', 'warm', 'sepia', 'dark'] as const).map((theme) => <button type="button" key={theme} data-swatch={theme} aria-pressed={settings.theme === theme} onClick={() => update({ theme })}>{theme === 'site' ? 'Match site' : theme === 'warm' ? 'Warm paper' : theme}</button>)}</div></fieldset>
           <label>Reading font<select value={settings.font} onChange={event => update({ font: event.target.value as Settings['font'] })}><option value="literary">TAMED Literary</option><option value="classic">Classic serif</option><option value="sans">Clean sans serif</option><option value="mono">Typewriter</option></select></label>
           <button type="button" onClick={focus}>{fullscreen ? 'Leave fullscreen focus' : 'Enter fullscreen focus'}</button>
           <label>Text size <span>{settings.size}px</span><input type="range" min="16" max="32" step="1" value={settings.size} onChange={(event) => update({ size: Number(event.target.value) })} /></label>

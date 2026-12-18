@@ -140,3 +140,10 @@ body.tamed-book-open .article-page > :not(.immersive-reader) { visibility: hidde
   .reader--book .reader-viewport { height: auto; overflow: visible; }
   .immersive-reader { color: #000; background: #fff; }
 }
+
+.immersive-reader[data-theme="site"] {
+  --reader-paper: light-dark(#fcfcfa, #1d211f);
+  --reader-ink: light-dark(#24251f, #f1f2eb);
+  --reader-muted: light-dark(#72756a, #b3b9ae);
+  --reader-rule: light-dark(#dedfd6, #41473f);
+}

@@ -577,3 +577,36 @@ button, input, select { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .featured-stage__poster, .featured-stage__caption { animation: none; }
 }
+
+/* Full-width controls above a printable manuscript-sized writing surface. */
+.writing-editor.is-fullscreen { background: var(--paper); color: var(--ink); }
+.writing-editor.is-fullscreen .writing-toolbar { border-block: 1px solid var(--rule); background: var(--paper); }
+.writing-editor.is-fullscreen .writing-content-scroll { min-height: 0; background: light-dark(#e8ebe2, #141814); }
+.writing-editor.is-fullscreen .writing-canvas-label,
+.writing-editor.is-fullscreen .writing-preview {
+  display: block;
+  width: min(100%, 820px);
+  min-height: min(1050px, 100dvh);
+  margin: 22px auto 48px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 16px #0002;
+}
+.writing-editor.is-fullscreen .writing-canvas-label textarea,
+.writing-editor.is-fullscreen .writing-preview {
+  padding: clamp(20px, 5vw, 72px);
+}
+.writing-editor.is-fullscreen .writing-canvas-label textarea {
+  display: block;
+  width: 100%;
+  min-height: 850px;
+  background: transparent;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.writing-editor.is-fullscreen .writing-canvas-caption { padding: 14px 18px 0; color: var(--muted); }
+.writer-bulletin form { display: grid; gap: 10px; margin-block: 18px; max-width: 42rem; }
+.writer-bulletin form label { display: grid; gap: 4px; }
+.writer-bulletin article { border-top: 1px solid var(--rule); padding-block: 16px; }
+.writer-bulletin article p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.writer-bulletin .bulletin-option { display: flex; gap: 8px; align-items: baseline; }

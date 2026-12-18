@@ -15,6 +15,7 @@ import RegistrationLink from './RegistrationLink';
 import { scoreText } from '@/lib/roundtable-client';
 const EditorDesk=dynamic(()=>import('./EditorDesk'),{loading:()=> <p>Opening editor desk…</p>});
 const WriterDownloads=dynamic(()=>import('./WriterDownloads'),{loading:()=> <p>Opening your collection…</p>});
+const WriterBulletin = dynamic(() => import('./WriterBulletin'));
 const ProfileSubmission = dynamic(() => import('./AccountDraftDesk'), { loading: () => <p>Opening your drafts…</p> });
 function savedLink(item: Annotation) {
   const suffix = `saved=${encodeURIComponent(item.id)}#${encodeURIComponent(item.start.block)}`;
@@ -25,7 +26,7 @@ export default function WriterProfile() {
   const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
-  const [tab, setTab] = useState<'writing' | 'library' | 'activity' | 'reviews' | 'submit' | 'settings' | 'editor' | 'downloads'>('writing');
+  const [tab, setTab] = useState<'writing' | 'library' | 'activity' | 'reviews' | 'submit' | 'settings' | 'editor' | 'downloads' | 'bulletin'>('writing');
   const [penName, setPenName] = useState('');
   const [filter, setFilter] = useState('all');
   const [editing, setEditing] = useState<Annotation | null>(null);
@@ -95,8 +96,9 @@ export default function WriterProfile() {
     {profile.communityRank?.rank && <p className="community-score">Rank #{profile.communityRank.rank} · {profile.communityRank.points} total points · {scoreText(profile.communityRank.average)} writer average</p>}
     <section className="writer-stats" aria-label="Your writing statistics"><div><strong>{profile.works.length + (profile.communityWorks?.length || 0)}</strong><span>Submitted pieces</span></div><div><strong>{published.length + (profile.communityWorks?.filter(work => work.status === 'accepted').length || 0)}</strong><span>Published</span></div><div><strong>{profile.libraryTotal ?? profile.annotations.length}</strong><span>Saved passages</span></div><div><strong>{profile.likes.reduce((sum, item) => sum + item.count, 0)}</strong><span>Likes on your work</span></div></section>
     {!profile.communityRank?.rank && <section className="writer-ranks" aria-label="Writer ranking">{profile.ranks.length ? profile.ranks.map(rank => <p key={rank.name}><strong>{rank.rank ? `#${rank.rank}` : 'Unranked'}</strong> {rank.name} <span>· {rank.points} ranking points · {rank.average ?? '—'} average</span></p>) : <p>Your rank appears when a rated piece is published.</p>}<Link href="/authors">View all writer rankings ↗</Link></section>}
-    <nav className="writer-tabs" aria-label="Your account">{profile.editor&&<button type="button" aria-pressed={tab==='editor'} onClick={()=>setTab('editor')}>Editor desk</button>}{profile.registered&&<button type="button" aria-pressed={tab==='downloads'} onClick={()=>setTab('downloads')}>Posters &amp; certificates</button>}<button type="button" aria-pressed={tab === 'writing'} onClick={() => setTab('writing')}>My writing</button>{profile.registered && <><button type="button" aria-pressed={tab === 'submit'} onClick={() => setTab('submit')}>Drafts &amp; submissions</button><button type="button" aria-pressed={tab === 'reviews'} onClick={() => setTab('reviews')}>Pending reviews</button></>}<button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}>Reading library</button><button type="button" aria-pressed={tab === 'activity'} onClick={activityTab}>Notifications{unread > 0 && <span className="writer-unread">{unread}</span>}</button><button type="button" aria-pressed={tab === 'settings'} onClick={() => { setPenName(profile.penName || profile.name); setTab('settings'); }}>Profile settings</button></nav>
+    <nav className="writer-tabs" aria-label="Your account">{profile.registered&&<button type="button" aria-pressed={tab==='bulletin'} onClick={()=>setTab('bulletin')}>Polls &amp; announcements</button>}{profile.editor&&<button type="button" aria-pressed={tab==='editor'} onClick={()=>setTab('editor')}>Editor desk</button>}{profile.registered&&<button type="button" aria-pressed={tab==='downloads'} onClick={()=>setTab('downloads')}>Posters &amp; certificates</button>}<button type="button" aria-pressed={tab === 'writing'} onClick={() => setTab('writing')}>My writing</button>{profile.registered && <><button type="button" aria-pressed={tab === 'submit'} onClick={() => setTab('submit')}>Drafts &amp; submissions</button><button type="button" aria-pressed={tab === 'reviews'} onClick={() => setTab('reviews')}>Pending reviews</button></>}<button type="button" aria-pressed={tab === 'library'} onClick={() => setTab('library')}>Reading library</button><button type="button" aria-pressed={tab === 'activity'} onClick={activityTab}>Notifications{unread > 0 && <span className="writer-unread">{unread}</span>}</button><button type="button" aria-pressed={tab === 'settings'} onClick={() => { setPenName(profile.penName || profile.name); setTab('settings'); }}>Profile settings</button></nav>
     <p role="status" className="writer-message">{message}</p>
+    {tab==='bulletin'&&profile.registered&&<WriterBulletin editor={!!profile.editor} />}
     {tab==='editor'&&profile.editor&&<EditorDesk/>}
     {tab==='downloads'&&profile.registered&&<WriterDownloads profile={profile}/>}
     {tab === 'submit' && profile.registered && <ProfileSubmission profile={profile} onSubmitted={async () => setProfile(await accountRequest())} />}
