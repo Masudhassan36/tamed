@@ -1,4 +1,4 @@
-import { penNameCooldownDays, sobuArticleIds } from '../src/lib/pen-name';
+import { penNameCooldownDays, publicPenName, sobuArticleIds } from '../src/lib/pen-name';
 import {privateNotifications} from './writer-notifications';
 import { getPublishedSummary, getPrivateRating } from '@/lib/writer-catalog';
 import { getArticleBySlug } from '@/lib/articles';
@@ -30,7 +30,7 @@ export async function profile(env: CommunityEnv, user: User) {
  }
  const works = legacy.works.map(work => {
   const published = getPublishedSummary(work.id);
-  return { ...work, ...(published ? { slug: published.slug, title: published.title, byline: published.byline && published.byline.toLowerCase() !== 'anonymous' && user.pen_changed_at ? user.pen_name : published.byline, status: 'Published' } : {}), rating: published?.rating ?? work.rating ?? getPrivateRating(work.id) };
+  return { ...work, ...(published ? { slug: published.slug, title: published.title, byline: published.byline && published.byline.toLowerCase() !== 'anonymous' && user.pen_changed_at ? publicPenName(work.id, user.pen_name) : published.byline, status: 'Published' } : {}), rating: published?.rating ?? work.rating ?? getPrivateRating(work.id) };
  });
  // Claim editor-prepared sources only after the private backend proves ownership.
  const sourceIds=JSON.stringify(legacy.works.map(work=>work.id));

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArticleBody from "@/components/ArticleBody";
 import { PublishedByline } from "@/components/PublishedBylines";
+import ArchivePublishedFeedback from "@/components/PublishedFeedback";
 import ImmersiveReader from "@/components/ImmersiveReader";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleComments from "@/components/ArticleComments";
@@ -88,6 +89,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
       </article>
       </ImmersiveReader>
       <div id="reader-discussion" />
+      <ArchivePublishedFeedback key={article.slug} slug={article.slug} />
       <ArchiveRating key={article.slug} slug={article.slug} />
       <ArticleLike key={`like-${article.slug}`} slug={article.slug} />
       <ArticleComments key={`comments-${article.slug}`} slug={article.slug} />

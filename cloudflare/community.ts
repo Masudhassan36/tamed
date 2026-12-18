@@ -1,3 +1,6 @@
+import { publicPenName } from '../src/lib/pen-name';
+import { publishedFeedback } from './published-feedback';
+import { getArticleBySlug } from '@/lib/articles';
 import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { writerBulletin } from './writer-bulletin';
 import {accountIdentities} from './account-identities';
@@ -38,8 +41,13 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
    const names = new Map((await rows<{ article_id: string; pen_name: string }>(env.DB, 'SELECT a.article_id,u.pen_name FROM article_owners a JOIN users u ON u.id=a.user_id WHERE u.pen_changed_at>0')).map(row => [row.article_id, row.pen_name]));
    return json(Object.fromEntries(getHistoricalRatings().flatMap(article => {
     const name = names.get(article.id);
-    return name && article.byline && article.byline.toLowerCase() !== 'anonymous' ? [[article.slug, name]] : [];
+    return name && article.byline && article.byline.toLowerCase() !== 'anonymous' ? [[article.slug, publicPenName(article.id, name)]] : [];
    })));
+  }
+  if(path==='/api/community/published-feedback' && !data) {
+   const article = getArticleBySlug(url.searchParams.get('slug') || '');
+   assert(article, 'Published writing not found.', 404);
+   return json({ reviews: await publishedFeedback(env.DB, article.id, true) });
   }
   if(path==='/api/community/bulletin') {
    const user = data && data.action !== 'vote' ? await requireEditor(env) : await requireWriter(env);

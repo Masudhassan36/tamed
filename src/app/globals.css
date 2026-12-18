@@ -648,9 +648,9 @@ html .immersive-reader[data-theme] {
   color: var(--reader-ink);
 }
 @media screen {
-  body:has(.article-page),
-  body:has(.article-page) > :is(.site-header, .site-footer) {
+  body:has(:is(.article-page, .roundtable-reading)),
+  body:has(:is(.article-page, .roundtable-reading)) > :is(.site-header, .site-footer) {
     background-color: var(--article-dark-surface, var(--paper));
   }
-  .article-page { background: var(--article-dark-surface, transparent); color: var(--article-dark-ink, var(--ink)); }
+  :is(.article-page, .roundtable-reading) { background: var(--article-dark-surface, transparent); color: var(--article-dark-ink, var(--ink)); }
 }
