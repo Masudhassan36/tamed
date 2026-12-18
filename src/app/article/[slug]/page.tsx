@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArticleBody from "@/components/ArticleBody";
+import { PublishedByline } from "@/components/PublishedBylines";
 import ImmersiveReader from "@/components/ImmersiveReader";
 import ArticleCard from "@/components/ArticleCard";
 import ArticleComments from "@/components/ArticleComments";
@@ -62,7 +63,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           <p className="eyebrow">{getFieldTitle(article.field)}</p>
           <h1>{article.title}</h1>
           <div className="article-meta">
-            {article.author && <span>By {article.author}</span>}
+            {article.author && <span>By <PublishedByline slug={article.slug} name={article.author} /></span>}
             {article.publishedAt && <time dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
             <span>Issue {article.issue}</span>
             <RatingBadge slug={article.slug} rating={article.editorialRating} detailed />
@@ -81,7 +82,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         )}
         {article.author && (
           <footer className="article-byline-bottom">
-            <span>— {article.author}</span>
+            <span>— <PublishedByline slug={article.slug} name={article.author} /></span>
           </footer>
         )}
       </article>

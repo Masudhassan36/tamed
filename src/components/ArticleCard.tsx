@@ -1,5 +1,6 @@
 "use client";
 
+import { PublishedByline } from "@/components/PublishedBylines";
 import Image from "next/image";
 import Link from "next/link";
 import type { ArticleCardData } from "@/lib/articles";
@@ -22,7 +23,7 @@ export default function ArticleCard({ article, compact = false }: ArticleCardPro
         <h3><Link href={`/article/${article.slug}`} prefetch={false}>{article.title}</Link></h3>
         {!compact && article.firstLine && <p className="article-crux">{article.firstLine}</p>}
         <div className="article-card-meta">
-          {article.author && <p className="article-author">by {article.author}</p>}
+          {article.author && <p className="article-author">by <PublishedByline slug={article.slug} name={article.author} /></p>}
           {article.publishedAt && <time className="article-date" dateTime={article.publishedAt}>{formatPublicationDate(article.publishedAt)}</time>}
           <p className="article-issue">Issue {article.issue}</p>
         </div>

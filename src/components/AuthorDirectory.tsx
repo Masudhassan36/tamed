@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePublishedBylines } from './PublishedBylines';
 import type { Article } from '@/lib/articles';
 import { formatPublicationDate } from '@/lib/publication-date';
 import { rankAuthors } from '@/lib/author-ranking';
@@ -10,7 +11,8 @@ export type AuthorWork = Pick<Article, 'author' | 'editorialRating' | 'slug' | '
 type Ranking = { id: string; name: string; rank: number | null; points: number; average: number | null; untamed: number; editor:number };
 export default function AuthorDirectory({ articles }: { articles: AuthorWork[] }) {
  const [query, setQuery] = useState(''), [rankings, setRankings] = useState<Ranking[]>([]), [message,setMessage]=useState('Loading community rankings…');
- const archive = useMemo(() => rankAuthors(articles), [articles]);
+ const bylines = usePublishedBylines();
+ const archive = useMemo(() => rankAuthors(articles.map(article => bylines[article.slug] ? { ...article, author: bylines[article.slug] } : article)), [articles, bylines]);
  useEffect(() => { let active = true; async function refresh(){if(document.hidden)return;try{const result=await roundtable<{writers:Ranking[]}>('rankings');if(active){setRankings(result.writers);setMessage('');}}catch(error){if(active)setMessage((error as Error).message);}} void refresh();const timer=setInterval(refresh,60000);window.addEventListener('focus',refresh);return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh);}; }, []);
  const authors = useMemo(() => {
   const known = new Set(archive.map(author => author.name));

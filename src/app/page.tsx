@@ -1,4 +1,5 @@
 import AdSenseUnit from '@/components/AdSenseUnit';
+import { PublishedByline } from "@/components/PublishedBylines";
 import FeaturedSlideshow from "@/components/FeaturedSlideshow";
 import PersonalFeed from '@/components/PersonalFeed';
 import Image from "next/image";
@@ -65,7 +66,7 @@ export default function Home() {
           <div className="issue-lead-copy">
             <p className="eyebrow">From Issue {latestIssue} · {getFieldTitle(lead.field)}</p>
             <h2 id="issue-lead-title"><Link href={`/article/${lead.slug}`} prefetch={false}>{lead.title}</Link></h2>
-            {lead.author && <p className="issue-lead-byline">By {lead.author}</p>}
+            {lead.author && <p className="issue-lead-byline">By <PublishedByline slug={lead.slug} name={lead.author} /></p>}
             <RatingBadge slug={lead.slug} rating={lead.editorialRating} />
             <Link className="text-link" href={`/article/${lead.slug}`} prefetch={false}>Read the piece <span aria-hidden="true">↗</span></Link>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PublishedByline } from "@/components/PublishedBylines";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -49,7 +50,7 @@ export default function FeaturedSlideshow({ slides }: { slides: Slide[] }) {
         {slide && <div className="featured-stage__caption" key={"caption-" + slide.slug} aria-live={paused || reducedMotion ? "polite" : "off"}>
           <p className="featured-stage__genre">{slide.genre}</p>
           <h2><Link href={`/article/${slide.slug}`} prefetch={false}>{slide.title} <span aria-hidden="true">↗</span></Link></h2>
-          {slide.author && <p>By {slide.author}</p>}
+          {slide.author && <p>By <PublishedByline slug={slide.slug} name={slide.author} /></p>}
         </div>}
       </div>
       {slides.length > 1 && (

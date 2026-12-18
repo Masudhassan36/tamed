@@ -1,3 +1,4 @@
+import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { writerBulletin } from './writer-bulletin';
 import {accountIdentities} from './account-identities';
 import {writingDrafts} from './writing-drafts';
@@ -33,6 +34,13 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   if(path==='/api/community/identities')return await accountIdentities(env,(await currentUser(env))!,data);
   if(path==='/api/community/drafts')return await writingDrafts(env.DB,(await currentUser(env))!,url,data);
   if(path==='/api/community/notifications'){const owner=await currentUser(env);return json({activity:await privateNotifications(env.DB!,owner!)});}
+  if(path==='/api/community/bylines' && !data) {
+   const names = new Map((await rows<{ article_id: string; pen_name: string }>(env.DB, 'SELECT a.article_id,u.pen_name FROM article_owners a JOIN users u ON u.id=a.user_id WHERE u.pen_changed_at>0')).map(row => [row.article_id, row.pen_name]));
+   return json(Object.fromEntries(getHistoricalRatings().flatMap(article => {
+    const name = names.get(article.id);
+    return name && article.byline && article.byline.toLowerCase() !== 'anonymous' ? [[article.slug, name]] : [];
+   })));
+  }
   if(path==='/api/community/bulletin') {
    const user = data && data.action !== 'vote' ? await requireEditor(env) : await requireWriter(env);
    return await writerBulletin(env.DB, user, data);

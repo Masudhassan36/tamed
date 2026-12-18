@@ -1,3 +1,4 @@
+import { penNameCooldownDays, sobuArticleIds } from '../src/lib/pen-name';
 import {privateNotifications} from './writer-notifications';
 import { getPublishedSummary, getPrivateRating } from '@/lib/writer-catalog';
 import { getArticleBySlug } from '@/lib/articles';
@@ -23,9 +24,13 @@ export async function profile(env: CommunityEnv, user: User) {
   } catch { linkPending = true; }
  }
  const db = env.DB!;
+ if (!user.pen_changed_at && legacy.works.some(work => sobuArticleIds.has(work.id))) {
+  const result = await statement(db, "UPDATE users SET pen_name='sobu' WHERE id=? AND pen_changed_at=0 AND pen_name<>'sobu'", user.id).run();
+  if (result.meta.changes) user = { ...user, pen_name: 'sobu' };
+ }
  const works = legacy.works.map(work => {
   const published = getPublishedSummary(work.id);
-  return { ...work, ...(published ? { slug: published.slug, title: published.title, byline: published.byline, status: 'Published' } : {}), rating: published?.rating ?? work.rating ?? getPrivateRating(work.id) };
+  return { ...work, ...(published ? { slug: published.slug, title: published.title, byline: published.byline && published.byline.toLowerCase() !== 'anonymous' && user.pen_changed_at ? user.pen_name : published.byline, status: 'Published' } : {}), rating: published?.rating ?? work.rating ?? getPrivateRating(work.id) };
  });
  // Claim editor-prepared sources only after the private backend proves ownership.
  const sourceIds=JSON.stringify(legacy.works.map(work=>work.id));
@@ -88,9 +93,15 @@ export async function accountAction(env: CommunityEnv, user: User, data: Record<
  if (data.action === 'readNotifications') { await statement(db, 'UPDATE users SET last_read=? WHERE id=?', new Date().toISOString(), user.id).run(); return json({ read: true }); }
  if (data.action === 'penName') {
   assert(typeof data.penName === 'string' && data.penName.trim().length >= 2 && data.penName.trim().length <= 80 && !/[\p{C}<>]/u.test(data.penName), 'Choose a pen name of 2–80 characters.');
-  const result = await statement(db, 'UPDATE users SET pen_name=?,pen_changed_at=? WHERE id=? AND pen_changed_at<=?', data.penName.trim(), Date.now(), user.id, Date.now() - 21 * 86400000).run();
-  assert(result.meta.changes === 1, 'You can change your pen name once every 21 days.', 409);
-  await statement(db, 'UPDATE writer_rankings SET name=? WHERE user_id=?', data.penName.trim(), user.id).run();
+  const penName = data.penName.trim();
+  if (penName === user.pen_name) return json({ saved: true });
+  const now = Date.now();
+  const [update] = await db.batch([
+   statement(db, 'UPDATE users SET pen_name=?,pen_changed_at=? WHERE id=? AND pen_changed_at<=?', penName, now, user.id, now - penNameCooldownDays * 86400000),
+   statement(db, 'UPDATE writer_rankings SET name=? WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND pen_changed_at=? AND pen_name=?)', penName, user.id, user.id, now, penName),
+   statement(db, "UPDATE pieces SET published_byline=? WHERE owner_id=? AND (status='accepted' OR published_byline IS NOT NULL) AND COALESCE(lower(trim(published_byline)), '') NOT IN ('', 'anonymous') AND EXISTS(SELECT 1 FROM users WHERE id=? AND pen_changed_at=? AND pen_name=?)", penName, user.id, user.id, now, penName),
+  ]) as { meta: { changes: number } }[];
+  assert(update.meta.changes === 1, `You can change your pen name once every ${penNameCooldownDays} days.`, 409);
   return json({ saved: true });
  }
  assert(false, 'Unknown account action.');

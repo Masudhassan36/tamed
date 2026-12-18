@@ -1,3 +1,4 @@
+import { PublishedBylines } from "@/components/PublishedBylines";
 import AdSenseNavigationBoundary from '@/components/AdSenseNavigationBoundary';
 import {adsense} from '@/lib/adsense';
 import './writing-fonts.css';
@@ -66,7 +67,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body id="top">
         <AdSenseNavigationBoundary />
         <Navbar />
-        {children}
+        <PublishedBylines>{children}</PublishedBylines>
         <Footer />
       </body>
     </html>
