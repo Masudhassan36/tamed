@@ -610,3 +610,43 @@ button, input, select { font: inherit; }
 .writer-bulletin article { border-top: 1px solid var(--rule); padding-block: 16px; }
 .writer-bulletin article p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .writer-bulletin .bulletin-option { display: flex; gap: 8px; align-items: baseline; }
+
+/* Site dark mode takes precedence over a saved article paper colour. */
+:root[data-site-theme="dark"] { --article-dark-surface: #000; --article-dark-ink: #fff; --article-dark-scheme: dark; --article-dark-rule: #353535; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-site-theme]) { --article-dark-surface: #000; --article-dark-ink: #fff; --article-dark-scheme: dark; --article-dark-rule: #353535; }
+}
+html .immersive-reader[data-theme] {
+  --reader-paper: var(--article-dark-surface, var(--reader-theme-paper));
+  --reader-ink: var(--article-dark-ink, var(--reader-theme-ink));
+  --reader-muted: var(--article-dark-ink, var(--reader-theme-muted));
+  --reader-rule: var(--article-dark-rule, var(--reader-theme-rule));
+  color-scheme: var(--article-dark-scheme, var(--reader-theme-scheme, light));
+  background: var(--article-dark-surface, var(--reader-theme-background, var(--reader-paper)));
+}
+.immersive-reader[data-theme="paper"] {
+  --reader-theme-paper: #fcfcfa; --reader-theme-ink: #24251f; --reader-theme-muted: #72756a; --reader-theme-rule: #dedfd6;
+}
+.immersive-reader[data-theme="sepia"] {
+  --reader-theme-paper: #f2eadb; --reader-theme-ink: #3e3427; --reader-theme-muted: #7a6b56; --reader-theme-rule: #d9ccb5;
+}
+.immersive-reader[data-theme="warm"] {
+  --reader-theme-paper: #f5e6c8; --reader-theme-ink: #443624; --reader-theme-muted: #807052; --reader-theme-rule: #d9c49c;
+  --reader-theme-background: radial-gradient(ellipse at center, #fff9e91f, #c39d4d0b) var(--reader-paper);
+}
+.immersive-reader[data-theme="dark"] {
+  --reader-theme-paper: #000; --reader-theme-ink: #fff; --reader-theme-muted: #fff; --reader-theme-rule: #353535; --reader-theme-scheme: dark;
+}
+.immersive-reader[data-theme="site"] {
+  --reader-theme-paper: #fcfcfa; --reader-theme-ink: #24251f; --reader-theme-muted: #72756a; --reader-theme-rule: #dedfd6;
+}
+.immersive-reader[data-theme] :is(.article-cover, .article-cover figcaption, .editors-note, .reading-library, .reader-theme-options button) {
+  background: var(--reader-paper);
+  color: var(--reader-ink);
+}
+.immersive-reader[data-theme] :is(.score-value, .score-plus, .score-context, .score-unrated, .rating-voters, .article-meta, .reader-running-title) {
+  color: var(--reader-ink);
+}
+@media screen {
+  .article-page { background: var(--article-dark-surface, transparent); color: var(--article-dark-ink, var(--ink)); }
+}
