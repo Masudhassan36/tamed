@@ -252,7 +252,13 @@ const ratingWeight = (rating: EditorialRating | null) => rating ? ({ "5+": 7, "5
 const dateWeight = (value: string | null) => value ? Date.parse(value.length === 7 ? `${value}-01` : value) || 0 : 0;
 const minimumPublicationRating: EditorialRating = "3";
 
+const withdrawnArticleIds = new Set([
+  "TMD-20261012-235316-6591",
+  "TMD-20261122-001337-1227",
+]);
+
 export function isPublicationEligible(article: Article): boolean {
+  if (withdrawnArticleIds.has(article.id)) return false;
   if (!article.status || article.status !== "published") return false;
   const rating = article.editorialRating;
   if (!rating) return true;
