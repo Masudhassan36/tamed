@@ -1,3 +1,4 @@
+import {withdrawnArticleIds} from '../src/lib/publication-policy';
 import { publicPenName } from '../src/lib/pen-name';
 import { publishedFeedback } from './published-feedback';
 import { getArticleBySlug } from '@/lib/articles';
@@ -64,7 +65,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   if(path==='/api/community/feed')return await readerFeed(env,await currentUser(env,false),data,Number(url.searchParams.get('offset')||0));
   if(path==='/api/community/reading'&&data)return await recordReading(env,await currentUser(env,false),data);
   if(path==='/api/community/site-feedback'){const user=data?await requireWriter(env):await currentUser(env,false);if(!data)await syncSheets(env);const response=await siteFeedback(request,env,user,data);if(data)await syncSheets(env,true);return response;}
-  if(path==='/api/community/cover'&&!data){const item=await statement(env.DB,"SELECT cover_url FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'",url.searchParams.get('id')).first<{cover_url:string}>();const match=item?.cover_url.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);assert(match,'Cover not found.',404);return new Response(Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0)),{headers:{'content-type':match[1],'cache-control':'public, max-age=3600','x-content-type-options':'nosniff'}});}
+  if(path==='/api/community/cover'&&!data){const item=await statement(env.DB,"SELECT cover_url,submission_id AS source FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'",url.searchParams.get('id')).first<{cover_url:string;source:string}>();assert(!item||!withdrawnArticleIds.has(item.source),'Cover not found.',404);const match=item?.cover_url.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);assert(match,'Cover not found.',404);return new Response(Uint8Array.from(atob(match[2]),char=>char.charCodeAt(0)),{headers:{'content-type':match[1],'cache-control':'public, max-age=3600','x-content-type-options':'nosniff'}});}
   if (path === '/api/community/public' && !data) return await publicPieces(env.DB, url.searchParams.get('id') || undefined);
   if (path === '/api/community/archive-ratings' && !data) return await archiveRatings(env, url);
   if (path === '/api/community/top-rated' && !data) return await topRated(env.DB);

@@ -99,7 +99,7 @@ const now = Date.now();
 const releaseTime=Math.floor((now-21600000)/(7*86400000))*(7*86400000)+21600000+7*86400000;
 execute('INSERT INTO issues(id,title,starts_at,ends_at,snapshot_ready) VALUES(?,?,?,?,1)', 'round-1', 'Round one', now, now + 604800000);
 function piece(pieceId, ownerId = author.id, moderation = 'approved') {
- execute('INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,language,genre,consent_at,moderation,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', pieceId, 'round-1', ownerId, 'SUB-' + pieceId, 'Anonymous title ' + pieceId, 'Anonymous manuscript body without identity.', 'Public title ' + pieceId, 'Publishable manuscript body.', 'English', 'fiction', now, moderation, now);
+ execute('INSERT INTO pieces(id,issue_id,owner_id,submission_id,review_title,review_text,public_title,public_text,cover_url,language,genre,consent_at,moderation,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', pieceId, 'round-1', ownerId, 'SUB-' + pieceId, 'Anonymous title ' + pieceId, 'Anonymous manuscript body without identity.', 'Public title ' + pieceId, 'A complete publishable manuscript body for the journal.', 'data:image/png;base64,iVBORw0KGgo=', 'English', 'fiction', now, moderation, now);
 }
 piece('first-piece');
 for (const [index, reviewer] of reviewers.entries()) execute('INSERT INTO assignments(id,issue_id,piece_id,reviewer_id,weight,created_at) VALUES(?,?,?,?,?,?)', 'assignment-' + index, 'round-1', 'first-piece', reviewer.id, index === 0 ? 2 : 1, now);
@@ -270,12 +270,12 @@ assert.equal((await editorialVote('editor-low',0,5)).response.status,200);assert
 assert.equal((await editorialVote('editor-late',0,8)).response.status,200);assert.equal((await editorialVote('editor-late',1,8)).response.status,200);
 execute("UPDATE reviews SET created_at=? WHERE piece_id='editor-late'",releaseTime+60000);
 execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('editor-six',?,'schedule','',?)",editors[0].id,now);
-execute("INSERT INTO editor_decisions(piece_id,actor,decision,note,decided_at) VALUES('editor-late',?,'schedule','',?)",editors[0].id,releaseTime+60000);
+execute("UPDATE editor_decisions SET decided_at=? WHERE piece_id='editor-late'",releaseTime+60000);execute("UPDATE editor_releases SET release_at=?,scheduled_at=? WHERE piece_id='editor-late'",releaseTime+7*86400000,releaseTime+60000);
 await worker.scheduled({scheduledTime:releaseTime},env);
 const editorPublished=await request('/api/community/public?id=editor-six');assert.equal(editorPublished.response.status,200);assert.equal(editorPublished.body.editorialScore,6);assert.equal(editorPublished.body.editorialCount,2);assert.equal(editorPublished.body.count,0);assert.equal(editorPublished.body.score,null);assert.equal(get("SELECT weight FROM reviews WHERE piece_id='editor-six' AND user_id=?",editors[0].id).weight,1);
 const editorComment=await request('/api/comments',{article:'editor-six',text:'An editorial comment.'},editors[0].cookie);assert.equal(editorComment.body.comment.editor,true);
 assert(!JSON.stringify(editorComment.body).includes('048289'),'Badges must not expose editor credentials');
-for(const key of ['editor-one','editor-low','editor-late'])assert.equal(get('SELECT status FROM pieces WHERE id=?',key).status,'pending',key+' must wait');
+for(const key of ['editor-one','editor-low'])assert.equal(get('SELECT status FROM pieces WHERE id=?',key).status,'accepted',key+' publishes after one editor awards above 6');assert.equal(get("SELECT status FROM pieces WHERE id='editor-late'").status,'pending','After-cutoff approval waits');
 await worker.scheduled({scheduledTime:releaseTime+3600000},env);assert.equal(get("SELECT status FROM pieces WHERE id='editor-late'").status,'pending','After-cutoff votes wait for the next Thursday');
 await worker.scheduled({scheduledTime:releaseTime+7*86400000},env);assert.equal(get("SELECT status FROM pieces WHERE id='editor-late'").status,'accepted');
 const editorArchive=await request('/api/community/rate-archive',{slug:archived.slug,rating:8},editors[0].cookie);assert.equal(editorArchive.response.status,200,JSON.stringify(editorArchive.body));
@@ -417,7 +417,7 @@ assert.equal(feedSaved.response.status,200,JSON.stringify(feedSaved.body));asser
 assert.equal(feedSaved.response.headers.get('cache-control'),'private, no-store');
 assert.deepEqual((await request('/api/community/feed',null,author.cookie)).body.interests,[]);
 assert.equal((await request('/api/community/feed',{interests:['secret-genre']},reader.cookie)).response.status,400);
-assert.equal((await request('/api/community/reading',{article:'editor-one'},reader.cookie)).response.status,404);
+assert.equal((await request('/api/community/reading',{article:'candidate-0'},reader.cookie)).response.status,404);
 assert.equal((await request('/api/community/reading',{article:archived.slug},reader.cookie)).response.status,200);
 assert.equal((await request('/api/community/reading',{article:archived.slug},reader.cookie)).response.status,200);
 assert.equal(get('SELECT COUNT(*) AS n FROM reading_history WHERE user_id=? AND article_id=?',reader.id,archivedId).n,1);
@@ -435,7 +435,7 @@ const privateArchiveUser=user(601),publicArchiveUser=user(602);
 for(const [voter,share] of [[privateArchiveUser,false],[publicArchiveUser,true]])assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:8,feedback:'A thoughtful new response about this published piece.',shareFeedback:share},voter.cookie)).response.status,200);
 assert.equal(get('SELECT approved FROM rating_feedback WHERE article_id=? AND user_id=?',archivedId,privateArchiveUser.id).approved,0);
 assert.equal(get('SELECT approved FROM rating_feedback WHERE article_id=? AND user_id=?',archivedId,publicArchiveUser.id).approved,1);
-const cover=await worker.fetch(new Request('https://tamed.test/api/community/cover?id=public-feedback-piece'),env);assert.equal(cover.status,200);assert.equal(cover.headers.get('content-type'),'image/png');assert.equal((await request('/api/community/cover?id=editor-one')).response.status,404);
+const cover=await worker.fetch(new Request('https://tamed.test/api/community/cover?id=public-feedback-piece'),env);assert.equal(cover.status,200);assert.equal(cover.headers.get('content-type'),'image/png');assert.equal((await request('/api/community/cover?id=candidate-0')).response.status,404);
 // Guest suggestions are public, escaped by React, rate limited, and cannot forge roles.
 assert.equal((await request('/api/community/site-feedback',{name:'Reader',target:'TAMED',message:'Please make finding new poetry even easier.'},'', 'https://attacker.test')).response.status,403);
 const suggestion=await request('/api/community/site-feedback',{name:'Guest Reader',target:'Both',message:'Please make finding new poetry even easier. <script>example</script>',editor:true});assert.equal(suggestion.response.status,401,'Guests cannot post feedback');
@@ -467,10 +467,10 @@ editorBackend.writers.rows.push(['BCWO-01-SOURCE','1','','Local Source Author','
 for(const sourceId of ['source-hold','source-feedback-only','source-rating-only','source-skip','source-detail'])editorBackend.submissions.rows.push([sourceId,new Date().toISOString(),'Local Source Author','Private Pen','local-source@example.invalid','','','anonymous','fiction','Source title '+sourceId,'English',originalFile.getUrl(),'','Received']);
 const pendingOnly=await request('/api/community/editor',null,editors[0].cookie);assert(!pendingOnly.body.submissions.some(item=>['source-schedule','source-reject','source-now'].includes(item.id)),'Decided submissions leave the inbox');assert(pendingOnly.body.submissions.every(item=>item.registrationIds.includes('BCWO-01-SOURCE')));
 assert.equal((await request('/api/community/editor-copy?id=source-hold',null,author.cookie)).response.status,403);
-const hold=await request('/api/community/editor',{action:'hold',id:'source-hold',rating:7,feedback:'A considered editorial response for the writer.',shareFeedback:true},editors[0].cookie);assert.equal(hold.response.status,200,JSON.stringify(hold.body));assert.equal((await request('/api/community/public?id='+hold.body.id)).response.status,404);assert.equal((await request('/api/community/editor',null,editors[0].cookie)).body.submissions.some(item=>item.id==='source-hold'),false);assert.equal((await request('/api/community/editor?held=1',null,editors[0].cookie)).body.submissions.some(item=>item.id==='source-hold'),true);
-const heldDetail=(await request('/api/community/editor-copy?id=source-hold',null,editors[0].cookie)).body;assert.equal(heldDetail.summary.blueCount,1);assert.equal(heldDetail.summary.count,0);assert.equal(heldDetail.myRating,7);assert.equal(heldDetail.myFeedback,'A considered editorial response for the writer.');assert.equal(heldDetail.feedback[0].editor,1);
+const hold=await request('/api/community/editor',{action:'hold',id:'source-hold',rating:6,feedback:'A considered editorial response for the writer.',shareFeedback:true},editors[0].cookie);assert.equal(hold.response.status,200,JSON.stringify(hold.body));assert.equal((await request('/api/community/public?id='+hold.body.id)).response.status,404);assert.equal((await request('/api/community/editor',null,editors[0].cookie)).body.submissions.some(item=>item.id==='source-hold'),false);assert.equal((await request('/api/community/editor?held=1',null,editors[0].cookie)).body.submissions.some(item=>item.id==='source-hold'),true);
+const heldDetail=(await request('/api/community/editor-copy?id=source-hold',null,editors[0].cookie)).body;assert.equal(heldDetail.summary.blueCount,1);assert.equal(heldDetail.summary.count,0);assert.equal(heldDetail.myRating,6);assert.equal(heldDetail.myFeedback,'A considered editorial response for the writer.');assert.equal(heldDetail.feedback[0].editor,1);
 const feedbackOnly=await request('/api/community/editor',{action:'hold',id:'source-feedback-only',feedback:'This feedback is useful even without a numerical rating.'},editors[0].cookie);assert.equal(feedbackOnly.response.status,200);assert.equal(get('SELECT COUNT(*) AS n FROM reviews WHERE piece_id=?',feedbackOnly.body.id).n,0);
-const ratingOnly=await request('/api/community/editor',{action:'hold',id:'source-rating-only',rating:8},editors[0].cookie);assert.equal(ratingOnly.response.status,200);assert.equal(get('SELECT COUNT(*) AS n FROM editor_feedback WHERE piece_id=?',ratingOnly.body.id).n,0);
+const ratingOnly=await request('/api/community/editor',{action:'hold',id:'source-rating-only',rating:8,...prepared},editors[0].cookie);assert.equal(ratingOnly.response.status,200);assert.equal(ratingOnly.body.decision,'schedule','An editor score above 6 schedules even if an old client requests a hold');assert.equal(get('SELECT COUNT(*) AS n FROM editor_feedback WHERE piece_id=?',ratingOnly.body.id).n,0);
 const skip=await request('/api/community/editor',{action:'publish',id:'source-skip',...prepared},editors[0].cookie);assert.equal(skip.response.status,200);assert.equal(get('SELECT COUNT(*) AS n FROM reviews WHERE piece_id=?',skip.body.id).n,0);assert.equal(get('SELECT COUNT(*) AS n FROM editor_feedback WHERE piece_id=?',skip.body.id).n,0);assert.equal((await request('/api/community/public?id='+skip.body.id)).response.status,404);
 assert(Number.isInteger(skip.body.issue.issueNumber)&&skip.body.issue.issueNumber>9);assert.equal(new Date(skip.body.issue.releaseAt).getUTCDay(),4);assert.equal(new Date(skip.body.issue.releaseAt).getUTCHours(),6);
 execute("UPDATE editor_holds SET revisit_at=? WHERE piece_id=?",Date.now()-1,hold.body.id);assert((await request('/api/community/editor',null,editors[0].cookie)).body.submissions.some(item=>item.id==='source-hold'),'Deferred writing returns to ready inbox when its next issue starts');
@@ -614,5 +614,35 @@ const archiveReplyReader=user(8110,false);
 assert.equal((await request('/api/community/replies',{threadId:archivedFeedback.threadId,text:'A reply on the published archive feedback.'},archiveReplyReader.cookie)).response.status,201);
 const roundtableFeedback=(await request('/api/community/public?id=public-feedback-piece')).body.reviews;
 assert(roundtableFeedback.every(item=>item.threadId),'The published feedback view exposes reply controls');
+
+// New publication rule: any one editor ballot above 6, independent of averages.
+piece('automatic-seven');
+for(const [index,voter] of [reviewers[0],editors[0],editors[1]].entries())execute('INSERT INTO assignments(id,issue_id,piece_id,reviewer_id,weight,created_at) VALUES(?,?,?,?,1,?)','auto-seven-'+index,'round-1','automatic-seven',voter.id,Date.now());
+assert.equal((await request('/api/community/review',{assignmentId:'auto-seven-0',rating:10,feedback:'A community score must not make the editorial decision.'},reviewers[0].cookie)).response.status,200);
+assert.equal(get('SELECT piece_id FROM editor_decisions WHERE piece_id=?','automatic-seven'),undefined);
+assert.equal((await request('/api/community/review',{assignmentId:'auto-seven-1',rating:5,feedback:'A score below the editorial threshold does not schedule.'},editors[0].cookie)).response.status,200);
+assert.equal(get('SELECT piece_id FROM editor_decisions WHERE piece_id=?','automatic-seven'),undefined);
+const seven=await request('/api/community/review',{assignmentId:'auto-seven-2',rating:7,feedback:'This editor selects the manuscript for the upcoming issue.'},editors[1].cookie);
+assert.equal(seven.response.status,200,JSON.stringify(seven.body));assert(Number.isInteger(seven.body.scheduledIssue));assert(seven.body.scheduledFor>Date.now());
+const sevenRelease=get('SELECT * FROM editor_releases WHERE piece_id=?','automatic-seven');assert.equal(sevenRelease.release_at,seven.body.scheduledFor);assert.equal(get('SELECT status FROM pieces WHERE id=?','automatic-seven').status,'pending');
+assert.equal(get('SELECT AVG(rating) AS average FROM reviews WHERE piece_id=? AND user_id IN (?,?)','automatic-seven',editors[0].id,editors[1].id).average,6,'A lower editorial average must not cancel an individual 7');
+await request('/api/community/review',{assignmentId:'auto-seven-2',rating:7,feedback:'Retry after a lost response.'},editors[1].cookie);
+assert.equal(get('SELECT release_at FROM editor_releases WHERE piece_id=?','automatic-seven').release_at,sevenRelease.release_at,'Retries do not postpone the release');
+await worker.scheduled({scheduledTime:sevenRelease.release_at-1},env);assert.equal(get('SELECT status FROM pieces WHERE id=?','automatic-seven').status,'pending');
+await worker.scheduled({scheduledTime:sevenRelease.release_at},env);assert.equal(get('SELECT status FROM pieces WHERE id=?','automatic-seven').status,'accepted');
+const releasedSeven=(await request('/api/community/public?id=automatic-seven')).body;assert.equal(releasedSeven.issue,seven.body.scheduledIssue);assert.equal(releasedSeven.source,'SUB-automatic-seven');
+for(const key of ['historical-seven','incomplete-seven','rejected-seven']){piece(key);execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,7,?,?,?)',key,editors[0].id,'An existing qualifying editorial vote.',Date.now(),Date.now());execute("INSERT INTO ballot_roles(kind,article_id,user_id,editor) VALUES('piece',?,?,1)",key,editors[0].id);}
+execute("UPDATE pieces SET public_text='Awaiting editorial preparation.',cover_url='' WHERE id='incomplete-seven'");execute("UPDATE pieces SET status='rejected',moderation='held' WHERE id='rejected-seven'");
+await worker.scheduled({scheduledTime:Date.now()},env);
+assert(get('SELECT piece_id FROM editor_releases WHERE piece_id=?','historical-seven'),'Maintenance recovers previously unscheduled complete work with an editor 7');
+for(const key of ['incomplete-seven','rejected-seven'])assert.equal(get('SELECT piece_id FROM editor_releases WHERE piece_id=?',key),undefined,'Do not publish incomplete or rejected manuscripts');
+console.log('PASS: single-editor 7 schedules despite community or editorial averages; 6 and community votes do not qualify; numbered Thursday issue and no early release; immutable retry-safe schedule; historical recovery; rejected/incomplete work protected; journal publication source exposed.');
+piece('withdrawn-live-copy');execute("UPDATE pieces SET submission_id='TMD-20261012-235316-6591',status='accepted' WHERE id='withdrawn-live-copy'");
+assert(!(await request('/api/community/public')).body.pieces.some(item=>item.id==='withdrawn-live-copy'));
+assert.equal((await request('/api/community/public?id=withdrawn-live-copy')).response.status,404);
+assert.equal((await request('/api/comments?article=withdrawn-live-copy')).response.status,404);
+assert.equal((await request('/api/community/cover?id=withdrawn-live-copy')).response.status,404);
+execute("UPDATE pieces SET status='pending' WHERE id='withdrawn-live-copy'");execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,9,?,?,?)','withdrawn-live-copy',editors[0].id,'A positive score must not override withdrawal.',Date.now(),Date.now());execute("INSERT INTO ballot_roles(kind,article_id,user_id,editor) VALUES('piece','withdrawn-live-copy',?,1)",editors[0].id);
+await worker.scheduled({scheduledTime:Date.now()},env);assert.equal(get("SELECT piece_id FROM editor_releases WHERE piece_id='withdrawn-live-copy'"),undefined);
 
 console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; distinct immutable voters; editor-approved Thursday publication; no automatic vote threshold; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

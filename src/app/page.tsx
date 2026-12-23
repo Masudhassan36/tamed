@@ -12,6 +12,7 @@ import LiveDate from "@/components/LiveDate";
 import HomeJournal from "@/components/HomeJournal";
 import TopRated from '@/components/TopRated';
 import RoundtableCollection from '@/components/RoundtableCollection';
+import {CurrentIssue,LatestIssue} from '@/components/JournalIssues';
 import { getAlwaysRecommendedArticles, getFeaturedArticles, getFieldTitle, getLatestIssue, getPublishedArticles, toArticleCardData } from "@/lib/articles";
 import { theTen } from "@/lib/content";
 
@@ -43,12 +44,12 @@ export default function Home() {
         <div className="page-width">
           <div className="issue-imprint">
             <span>Independent literary journal</span>
-            <span>Issue {latestIssue} · <LiveDate initialDate={new Date().toISOString()} /></span>
+            <span><CurrentIssue initial={latestIssue}/> · <LiveDate initialDate={new Date().toISOString()} /></span>
           </div>
           <FeaturedSlideshow slides={slides} />
           <div className="issue-masthead-footer">
             <p>For voices, ideas, and stories that refuse to remain silent.</p>
-            <Link href="#latest">Browse Issue {latestIssue} <span aria-hidden="true">↓</span></Link>
+            <Link href="#latest">Browse <CurrentIssue initial={latestIssue}/> <span aria-hidden="true">↓</span></Link>
           </div>
         </div>
       </section>
@@ -82,12 +83,7 @@ export default function Home() {
         </section>
       )}
 
-      <section className="editorial-section page-width" id="latest">
-        <SectionTitle eyebrow="02 / Latest issue" title={`Issue ${latestIssue}`} number="02" />
-        <div className="article-grid">
-          {latestArticles.map((article) => <ArticleCard key={article.slug} article={toArticleCardData(article)} />)}
-        </div>
-      </section>
+      <LatestIssue articles={publishedArticles.map(toArticleCardData)}/>
 
       <section className="ten-section" id="the-ten">
         <div className="page-width">

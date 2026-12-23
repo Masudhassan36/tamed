@@ -1,4 +1,6 @@
+import {withdrawnArticleIds} from '../src/lib/publication-policy';
 import { publishedFeedback } from './published-feedback';
+import {scheduleEditorRatings} from './editor-rating-schedule';
 import {articleThreads} from './discussion-replies';
 import {backfillReleaseDates} from './editorial-calendar';
 import {feedbackNotification} from './writer-notifications';
@@ -24,6 +26,7 @@ export function scoreStatements(db: Database, pieceId: string) {
 /** Latest Thursday noon in Bangladesh. Votes after this cutoff wait for next week. */
 export function publicationBoundary(now=Date.now()){const week=7*86400000;return Math.floor((now-21600000)/week)*week+21600000;}
 export async function releaseReadyPieces(db: Database, now=Date.now()) {
+ await scheduleEditorRatings(db,now);
  await backfillReleaseDates(db);
  const cutoff=publicationBoundary(now);
  await db.batch([
@@ -102,7 +105,7 @@ export async function rate(db: Database,user:User,data:Record<string,unknown>,pu
  else{const assignment=await statement(db,'SELECT id,piece_id FROM assignments WHERE id=? AND reviewer_id=?',data.assignmentId,user.id).first<{id:string;piece_id:string}>();assert(assignment,'Review not found.',404);assignmentId=assignment.id;piece=await statement(db,"SELECT * FROM pieces WHERE id=? AND status IN('pending','accepted') AND moderation!='held'",assignment.piece_id).first<Piece>();assert(piece,'This review is no longer available.',409);}
  assert(piece.owner_id!==user.id,'You cannot rate your own writing.',403);
  const existing=await statement(db,'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{rating:number}>();
- if(existing){assert(existing.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);return json({saved:true,alreadyRated:true});}
+ if(existing){assert(existing.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);const issue=await scheduleEditorRatings(db,Date.now(),piece.id);return json({saved:true,alreadyRated:true,...(issue?{scheduledIssue:issue.issueNumber,scheduledFor:issue.releaseAt}:{})});}
  const feedback=typeof data.feedback==='string'?data.feedback.trim():'';
  assert(feedback.length<=40000&&(publicPiece||feedback.length>=20),'Write constructive feedback of 20–40,000 characters.');
  const now=Date.now();
@@ -113,9 +116,10 @@ export async function rate(db: Database,user:User,data:Record<string,unknown>,pu
  ]);
  if(!(results[0] as {meta:{changes:number}}).meta.changes){const saved=await statement(db,'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{rating:number}>();assert(saved?.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);}
  const metadata=await statement(db,'SELECT submission_id AS source,public_title AS title FROM pieces WHERE id=?',piece.id).first<{source:string;title:string}>();if(metadata&&feedback)await feedbackNotification(db,{...metadata,id:piece.id,owner:piece.owner_id},user,feedback,'feedback:piece:'+piece.id+':'+user.id);
+ const issue=await scheduleEditorRatings(db,now,piece.id);
  await updateRankings(db);
  await assign(db,user);
- return json({saved:true});
+ return json({saved:true,...(issue?{scheduledIssue:issue.issueNumber,scheduledFor:issue.releaseAt}:{})});
 }
 export async function authorStats(db:Database,user:User,pieceId:string){
  const piece=await statement(db,`SELECT score,review_count,status,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND owner_id=?`,pieceId,user.id).first();assert(piece,'Writing not found.',404);
@@ -124,6 +128,6 @@ export async function authorStats(db:Database,user:User,pieceId:string){
  return json({...piece,distribution:await rows(db,`SELECT r.rating,COUNT(*) AS count FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=? AND COALESCE(b.editor,0)=0 GROUP BY r.rating ORDER BY r.rating`,pieceId),feedback:feedback.map(({root,...review})=>({...review,threadId:threads.get(root)}))});
 }
 export async function publicPieces(db:Database,pieceId?:string){
- if(pieceId){const piece=await statement(db,`SELECT id,public_title AS title,public_text AS text,cover_url AS cover,language,genre,score,review_count AS count,published_byline AS byline,published_at AS publishedAt,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'`,pieceId).first();assert(piece,'Writing not found.',404);const reviews=await publishedFeedback(db,pieceId);const card=(await publishedCards(db)).find(item=>item.id===pieceId);return json({...piece,...card,reviews});}
+ if(pieceId){const piece=await statement(db,`SELECT id,submission_id AS source,public_title AS title,public_text AS text,cover_url AS cover,language,genre,score,review_count AS count,published_byline AS byline,published_at AS publishedAt,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'`,pieceId).first<{source:string}>();assert(piece&&!withdrawnArticleIds.has(piece.source),'Writing not found.',404);const reviews=await publishedFeedback(db,pieceId);const card=(await publishedCards(db)).find(item=>item.id===pieceId);return json({...piece,...card,reviews});}
  return json({pieces:await publishedCards(db)});
 }

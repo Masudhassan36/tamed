@@ -12,6 +12,8 @@ if (!process.exitCode) {
   if (accounts.status !== 0) { process.exitCode = accounts.status ?? 1; return; }
   const readingUI=spawnSync(process.execPath,['scripts/verify-reading-ui.cjs'],{stdio:'inherit'});
   if(readingUI.status!==0){process.exitCode=readingUI.status??1;return;}
+  const journalIssues=spawnSync(process.execPath,['scripts/verify-journal-issues.cjs'],{stdio:'inherit'});
+  if(journalIssues.status!==0){process.exitCode=journalIssues.status??1;return;}
   const draftClient=spawnSync(process.execPath,['scripts/verify-draft-client.cjs'],{stdio:'inherit'});
   if(draftClient.status!==0){process.exitCode=draftClient.status??1;return;}
   const writingEditor=spawnSync(process.execPath,['scripts/verify-writing-editor.cjs'],{stdio:'inherit'});

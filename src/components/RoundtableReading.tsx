@@ -27,7 +27,7 @@ export default function RoundtableReading({ reviewing = false }: { reviewing?: b
  async function submit(event: FormEvent) {
   event.preventDefault(); setBusy(true);
   try {
-   await roundtable(reviewing ? 'review' : 'rate', { ...(reviewing ? { assignmentId: reference } : { pieceId: reference }), rating, feedback, publicConsent: consent,shareFeedback:consent }); setMessage('Your rating has been saved.'); setAlreadyRated(true);
+   const saved=await roundtable<{scheduledIssue?:number;scheduledFor?:number}>(reviewing ? 'review' : 'rate', { ...(reviewing ? { assignmentId: reference } : { pieceId: reference }), rating, feedback, publicConsent: consent,shareFeedback:consent }); setMessage(saved.scheduledIssue?'Rating saved. This piece is scheduled for issue '+saved.scheduledIssue+' on '+new Date(saved.scheduledFor!).toLocaleDateString('en-GB',{timeZone:'Asia/Dhaka'})+' at noon Bangladesh time.':'Your rating has been saved.'); setAlreadyRated(true);
    if (!reviewing) setPiece(await roundtable<Piece>('public?id=' + encodeURIComponent(reference)));
   } catch (error) { setMessage((error as Error).message); } finally { setBusy(false); }
  }

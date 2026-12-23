@@ -17,7 +17,7 @@ export async function editorDesk(env:CommunityEnv,user:User,url:URL,data?:Record
  const db=env.DB!;
  if(!data){
   const offset=Number(url.searchParams.get('offset')||0),held=url.searchParams.get('held')==='1';assert(Number.isSafeInteger(offset)&&offset>=0,'Invalid page.');
-  const local=await rows<{source:string;id:string;status:string;decision:string|null;revisit_at:number|null}>(db,'SELECT p.submission_id AS source,p.id,p.status,d.decision,h.revisit_at FROM pieces p LEFT JOIN editor_decisions d ON d.piece_id=p.id LEFT JOIN editor_holds h ON h.piece_id=p.id');
+  const local=await rows<{source:string;id:string;status:string;decision:string|null;revisit_at:number|null;qualifyingRating:number}>(db,`SELECT p.submission_id AS source,p.id,p.status,d.decision,h.revisit_at,EXISTS(SELECT 1 FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=p.id AND b.editor=1 AND r.rating>6 AND r.user_id!=p.owner_id) AS qualifyingRating FROM pieces p LEFT JOIN editor_decisions d ON d.piece_id=p.id LEFT JOIN editor_holds h ON h.piece_id=p.id`);
   const exclude=[...getHistoricalRatings().map(piece=>piece.id),...local.filter(piece=>piece.status==='accepted'||piece.status==='rejected'||piece.decision==='schedule'||(held?!piece.revisit_at||piece.revisit_at<=Date.now():piece.revisit_at&&piece.revisit_at>Date.now())).map(piece=>piece.source)];
   const result=await backend<{submissions:Source[];nextOffset:number|null;total:number}>(env,user,'accountEditorList',{offset,exclude:[...new Set(exclude)],...(held?{include:local.filter(piece=>piece.status==='pending'&&piece.revisit_at&&piece.revisit_at>Date.now()).map(piece=>piece.source)}:{})});const byId=new Map(local.map(piece=>[piece.source,piece]));
   const nextIssue=await issueForDecision(db);return json({...result,heldCount:local.filter(piece=>piece.status==='pending'&&piece.revisit_at&&piece.revisit_at>Date.now()).length,nextIssue,submissions:result.submissions.map(source=>({...source,community:byId.get(source.id)||null,published:null}))});
@@ -26,7 +26,7 @@ export async function editorDesk(env:CommunityEnv,user:User,url:URL,data?:Record
  assert(typeof data.id==='string'&&data.id.length<=150,'Choose a submission.');
  if(data.action==='file')return json(await backend(env,user,'accountEditorFile',{id:data.id,kind:data.kind==='cover'?'cover':'manuscript'}));
  assert(['schedule','publish','reject','hold'].includes(String(data.action)),'Choose publish, reject or keep pending.');assert(!getPublishedSummary(data.id),'This piece is already published.',409);
- const action=data.action==='publish'?'schedule':String(data.action),source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:data.id})).submission;
+ const action=(Number.isInteger(data.rating)&&Number(data.rating)>6)||data.action==='publish'?'schedule':String(data.action),source=(await backend<{submission:Source}>(env,user,'accountEditorSubmission',{id:data.id})).submission;
  const token=id(),admitted=await statement(db,'INSERT INTO editor_leases(source_id,token,expires) VALUES(?,?,?) ON CONFLICT(source_id) DO UPDATE SET token=excluded.token,expires=excluded.expires WHERE editor_leases.expires<?',source.id,token,Date.now()+90000,Date.now()).run();assert(admitted.meta.changes===1,'Another editor is saving this submission. Refresh in a moment.',409);
  try{
  let piece=await statement(db,'SELECT id,owner_id,public_text,cover_url,status FROM pieces WHERE submission_id=?',source.id).first<Piece>();

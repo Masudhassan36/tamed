@@ -39,7 +39,7 @@ export default async function EditorialFieldPage({ params }: { params: Promise<{
       </header>
       <section className="field-latest">
         <SectionTitle eyebrow="Across every issue" title={isField ? "The Field" : "The Category"} description="Browse this category by top rated work, latest publication, or issue." />
-        <ArticleCollection articles={categoryArticles.map(toArticleCardData)} emptyMessage="This category's archive is growing. Visit again for its latest writing." />
+        <ArticleCollection field={category.slug} articles={categoryArticles.map(toArticleCardData)} emptyMessage="This category's archive is growing. Visit again for its latest writing." />
       </section>
     </main>
   );

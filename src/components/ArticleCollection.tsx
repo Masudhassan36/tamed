@@ -5,17 +5,19 @@ import { useCommunityRatings } from '@/lib/community-ratings';
 import {historicalRating} from '@/lib/historical-rating';
 import ArticleCard from "@/components/ArticleCard";
 import type { ArticleCardData } from "@/lib/articles";
+import {useJournalArticles} from '@/lib/use-published-writing';
 
-type Props = { articles: ArticleCardData[]; emptyMessage?: string };
+type Props = { articles: ArticleCardData[]; emptyMessage?: string; field?:string };
 
-export default function ArticleCollection({ articles, emptyMessage = "No works match these filters." }: Props) {
+export default function ArticleCollection({ articles: archive, field, emptyMessage = "No works match these filters." }: Props) {
+  const articles=useJournalArticles(archive,field);
   const [sort, setSort] = useState<"top" | "latest">("top");
   const [issue, setIssue] = useState("all");
   const issues = Array.from(new Set(articles.map((article) => article.issue))).sort((a, b) => b - a);
   const {ratings}=useCommunityRatings();
   const visible = useMemo(() => {
     const live=new Map(ratings.map(piece=>[piece.slug,piece.editorialScore]));
-    const score=(article:ArticleCardData)=>live.get(article.slug)??historicalRating(article.editorialRating)??-1;
+    const score=(article:ArticleCardData)=>article.scores?.editorialScore??live.get(article.slug)??historicalRating(article.editorialRating)??-1;
     return articles
       .filter((article) => issue === "all" || article.issue === Number(issue))
       .sort((a, b) => sort === "latest"

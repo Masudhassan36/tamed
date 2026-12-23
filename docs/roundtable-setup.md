@@ -2,7 +2,7 @@
 
 ## Editorial workflow
 
-The editor inbox contains pending submissions only. Published, rejected and already scheduled pieces are filtered out before pagination. Deferred pieces have a separate pending view and return to the ready inbox after the upcoming issue's Thursday release.
+The editor inbox contains pending submissions only. Published, rejected and already scheduled pieces are filtered out before pagination. A captured editor rating above 6 (7–10) automatically schedules a complete, consented manuscript for the upcoming Thursday issue. Community averages, editor averages and vote counts do not affect that qualification. A new editor-desk assessment of 7–10 saves as a schedule decision even if an older client requests a hold or rejection; publication text and cover must be ready. Existing incomplete editorial copies remain visibly flagged for preparation, and rejected/withdrawn work is not revived. Maintenance recovers older complete qualifying copies in small batches. Later votes and retries do not move the stored release date.
 
 Editors see the original writer name, registration ID(s) proved by ownership links or exact registration email, publication byline, existing votes, blue/green badge counts and all private peer/editor feedback. IDs are never guessed from names. Editor-only details are not included in the anonymous reader endpoints.
 
@@ -14,7 +14,7 @@ The actions are:
 - **Keep pending for next issue:** defer the editorial decision. The piece does not qualify for automatic publication. Existing anonymous peer review can continue for writer-submitted review copies.
 - **Reject submission:** retain the original privately and remove the piece from the pending inbox.
 
-Only editor-scheduled pieces release on Thursday. Ratings alone do not publish anything. Release dates and issue numbers are stored in D1, continuing after the archive's last issue. Save leases prevent two simultaneous editor decisions from overwriting one another. Existing valid Thursday approvals are backfilled into the release calendar.
+Only scheduled pieces release on Thursday. An individual editor score of 7–10 creates that schedule automatically; explicit publication without a rating remains available. Release dates and issue numbers are stored in D1, continuing after the archive's last issue. Save leases prevent two simultaneous editor decisions from overwriting one another. Existing valid Thursday approvals are backfilled into the release calendar. Released pieces join the homepage's current issue, archive and issue filters, journal search and genre listings from the public catalogue; source IDs prevent duplicates with already imported archive manuscripts.
 
 ## Writer notifications
 

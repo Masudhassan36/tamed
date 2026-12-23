@@ -1,4 +1,5 @@
 import 'server-only';
+import {withdrawnArticleIds} from './publication-policy';
 import { normalizePublicationDate } from './publication-date';
 export { formatPublicationDate } from './publication-date';
 import articleRecords from "./articles-data.json";
@@ -92,11 +93,14 @@ export type ManuscriptParagraph = {
 
 export type ArticleCardData = Pick<
   Article,
-  "id" | "slug" | "field" | "author" | "editorialRating" | "coverImage" | "imageAlt" | "title" | "publishedAt"
+  "id" | "slug" | "author" | "editorialRating" | "coverImage" | "imageAlt" | "title" | "publishedAt"
 > & {
+  field: string;
   fieldTitle: string;
   firstLine: string | null;
   issue: number;
+  href?: string;
+  scores?: import('../components/ScoreSummary').ScoreData;
 };
 
 const richContentById = richContentRecords as unknown as Readonly<Record<string, RichContentBlock[]>>;
@@ -253,11 +257,6 @@ const publishedFeed = [
 const ratingWeight = (rating: EditorialRating | null) => rating ? ({ "5+": 7, "5": 6, "4+": 5, "4": 4, "3+": 3, "3": 2, "2+": 1, "2": 0.5 }[rating]) : 0;
 const dateWeight = (value: string | null) => value ? Date.parse(value.length === 7 ? `${value}-01` : value) || 0 : 0;
 const minimumPublicationRating: EditorialRating = "3";
-
-const withdrawnArticleIds = new Set([
-  "TMD-20261012-235316-6591",
-  "TMD-20261122-001337-1227",
-]);
 
 export function isPublicationEligible(article: Article): boolean {
   if (withdrawnArticleIds.has(article.id)) return false;

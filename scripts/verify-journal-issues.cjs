@@ -1,0 +1,21 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test the actual shared journal merge. */
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const {buildSync}=require('esbuild');
+const compiled=buildSync({entryPoints:['src/lib/published-writing.ts'],bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text;
+const moduleFixture={exports:{}};
+vm.runInNewContext(compiled,{module:moduleFixture,exports:moduleFixture.exports});
+const {mergePublishedWriting}=moduleFixture.exports;
+const archived={id:'TMD-ARCHIVE',slug:'archive-slug',title:'An archived work',author:'Writer',field:'fiction',fieldTitle:'Fiction',editorialRating:null,coverImage:'/cover.png',imageAlt:'Cover',publishedAt:'2026-12-17',issue:10,firstLine:null};
+const piece={id:'live-id',source:'TMD-AUNTY',title:'Aunty Knows Best',byline:'Rufaida Tasnim Saba',field:'fiction',cover:'/api/community/cover?id=live-id',href:'/read?id=live-id',publishedAt:Date.parse('2026-12-17T06:00:00Z'),issue:10,editorialScore:7,score:5.375};
+const merged=mergePublishedWriting([archived],[piece]);
+assert.equal(merged.length,2);assert.equal(merged.find(item=>item.title===piece.title).issue,10);assert.equal(merged.find(item=>item.title===piece.title).href,'/read?id=live-id');assert.equal(merged.find(item=>item.title===piece.title).scores.editorialScore,7);
+assert.equal(mergePublishedWriting([archived],[{...piece,source:archived.id}]).length,1,'Already imported manuscripts must not appear twice');
+assert.equal(mergePublishedWriting([archived],[piece],'poetry').length,1,'A fiction piece must not enter a poetry category');
+assert.equal(mergePublishedWriting([archived],[{...piece,field:'Poetry, Society'}],'society').length,2,'Legacy multi-genre writing appears in its matching categories');
+assert.equal(mergePublishedWriting([archived],[{...piece,field:'Experimental Writing'}]).length,2,'Unfamiliar genre labels must not hide a released piece from its issue');
+assert.equal(mergePublishedWriting([archived],[{...piece,issue:11}])[0].issue,11,'A released next issue must become the latest issue without another static deployment');
+assert.equal(mergePublishedWriting([archived],[{...piece,issue:null}]).length,1,'Do not invent issue assignments');
+assert.equal(mergePublishedWriting([archived],[{...piece,source:'TMD-20261012-235316-6591'}]).length,1,'Existing author withdrawals stay out of the new live listings');
+assert.equal(mergePublishedWriting([archived],[]).length,1,'An unavailable live catalogue leaves the static archive intact');
+console.log('PASS: released pieces join issue, archive, genre and search listings; correct reader links and scores; source-ID deduplication; newly released issues; static fallback.');

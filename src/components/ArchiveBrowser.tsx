@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {useJournalArticles} from '@/lib/use-published-writing';
 import ArticleCard from "@/components/ArticleCard";
 import { matchesArticleSearch } from "@/lib/article-search";
 import type { ArticleCardData } from "@/lib/articles";
@@ -36,12 +37,14 @@ function publicationParts(publishedAt: string | null) {
   return { month, day, week: Math.ceil(day / 7), year: match[3] ?? null };
 }
 
-export default function ArchiveBrowser({ articles }: ArchiveBrowserProps) {
+export default function ArchiveBrowser({ articles: archive }: ArchiveBrowserProps) {
+  const articles=useJournalArticles(archive);
   const [query, setQuery] = useState("");
   const [week, setWeek] = useState("all");
   const [month, setMonth] = useState("all");
   const [year, setYear] = useState("all");
   const [issue, setIssue] = useState("all");
+  useEffect(()=>{const select=()=>{const match=/^#issue-(\d+)$/.exec(location.hash);if(match){setIssue(match[1]);document.getElementById('archive-query')?.scrollIntoView({block:'center'});}};select();window.addEventListener('hashchange',select);return()=>window.removeEventListener('hashchange',select);},[]);
 
   const datedArticles = articles.map((article) => ({ article, date: publicationParts(article.publishedAt) }));
   const availableMonths = Array.from(new Set(datedArticles.flatMap(({ date }) => date ? [date.month] : []))).sort((a, b) => a - b);

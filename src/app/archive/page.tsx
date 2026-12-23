@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import TopRated from '@/components/TopRated';
-import ArticleCard from "@/components/ArticleCard";
+import {IssueIndex,LatestPublications} from '@/components/JournalIssues';
 import ArchiveBrowser from "@/components/ArchiveBrowser";
 import SectionTitle from "@/components/SectionTitle";
-import { getAvailableIssues, getPublishedArticles, toArticleCardData } from "@/lib/articles";
+import { getPublishedArticles, toArticleCardData } from "@/lib/articles";
 
 export const metadata: Metadata = {
   title: "Archive",
@@ -12,9 +12,7 @@ export const metadata: Metadata = {
 
 export default function ArchivePage() {
   const articles = getPublishedArticles();
-  const latest = articles.slice(0, 3);
   const archiveArticles = articles.map(toArticleCardData);
-  const issues = getAvailableIssues();
 
   return (
     <main className="archive-page page-width">
@@ -25,13 +23,11 @@ export default function ArchivePage() {
       </header>
       <section className="archive-section">
         <SectionTitle eyebrow="01 / Recently published" title="Latest Publications" />
-        <div className="article-grid">
-          {latest.map((article) => <ArticleCard key={article.slug} article={toArticleCardData(article)} />)}
-        </div>
+        <LatestPublications articles={archiveArticles}/>
       </section>
       <section className="archive-section">
-        <SectionTitle eyebrow="02 / Issues" title="All Issues" description="Each Wednesday brings a new issue. Browse the issues currently in the journal." />
-        <div className="issue-list">{issues.map((issue) => <a className="issue-row" href={issue === 2 ? "/issue-2" : `#issue-${issue}`} key={issue}><span>Issue {issue}</span><span>{articles.filter((article) => article.issue === issue).length} works</span></a>)}</div>
+        <SectionTitle eyebrow="02 / Issues" title="All Issues" description="New issues appear on Thursday at noon Bangladesh time. Browse every published issue." />
+        <IssueIndex articles={archiveArticles}/>
       </section>
       <TopRated compact />
       <section className="archive-section archive-all">

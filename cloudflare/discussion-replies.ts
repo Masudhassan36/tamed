@@ -1,3 +1,4 @@
+import {withdrawnArticleIds} from '../src/lib/publication-policy';
 import { getPublishedSummary } from '@/lib/writer-catalog';
 import { callSubmissionScript } from '../src/lib/submission-service';
 import { assert, id, json, rows, statement, type CommunityEnv, type Database, type User } from './community-db';
@@ -32,6 +33,7 @@ type Root = { actor: string; text: string; shared: number; title: string; owner:
 async function rootFor(env: CommunityEnv, thread: {root_id:string;article_id:string}): Promise<Root> {
  const db = env.DB!, article = thread.article_id;
  const piece = await statement(db, `SELECT submission_id AS source,public_title AS title,COALESCE((SELECT user_id FROM source_owners WHERE source_id=pieces.submission_id),owner_id) AS owner,CASE WHEN status='accepted' AND moderation='approved' THEN 1 ELSE 0 END AS published FROM pieces WHERE id=?`, article).first<{source:string;title:string;owner:string;published:number}>();
+ assert(!piece||!withdrawnArticleIds.has(piece.source),'Conversation not found.',404);
  if(piece && getPublishedSummary(piece.source))piece.published=1;
  const archived = getPublishedSummary(article);
  const ownership = archived && await statement(db, 'SELECT user_id FROM source_owners WHERE source_id=? UNION SELECT user_id FROM article_owners WHERE article_id=? LIMIT 1', article, article).first<{user_id:string}>();

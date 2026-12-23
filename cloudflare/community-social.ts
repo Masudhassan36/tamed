@@ -1,3 +1,4 @@
+import {withdrawnArticleIds} from '../src/lib/publication-policy';
 import {feedbackNotification} from './writer-notifications';
 import {articleThreads,discussionThread} from './discussion-replies';
 import {getPublishedSummary} from '@/lib/writer-catalog';
@@ -9,8 +10,8 @@ import { assert, id, json, rows, statement, type CommunityEnv, type User } from 
 
 export async function social(env: CommunityEnv, user: User | null, kind: 'likes' | 'comments', slug: string, data?: Record<string, unknown>) {
  const archive = getArticleBySlug(slug);
- const piece = archive ? null : await statement(env.DB!, "SELECT id FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'", slug).first<{ id: string }>();
- assert(archive || piece, 'Published writing not found.', 404);
+ const piece = archive ? null : await statement(env.DB!, "SELECT id,submission_id AS source FROM pieces WHERE id=? AND status='accepted' AND moderation='approved'", slug).first<{ id: string;source:string }>();
+ assert(archive || (piece&&!withdrawnArticleIds.has(piece.source)), 'Published writing not found.', 404);
  const articleId = archive?.id || piece!.id, db = env.DB!;
  if (data) assert(user, 'Sign in with Google to like and comment.', 401);
  if (kind === 'likes') {
