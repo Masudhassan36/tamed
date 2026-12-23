@@ -15,6 +15,7 @@ export async function scheduleEditorRatings(db: Database, now = Date.now(), piec
   ORDER BY p.created_at,p.id LIMIT 5`,JSON.stringify([...withdrawnArticleIds]),pieceId??null,pieceId??null);
  if(!pieces.length)return null;
  const issue=await issueForDecision(db,now);
+ let scheduled:{releaseAt:number;issueNumber:number}|null=null;
  for(const piece of pieces){
   // The decision insert is the lease: every subsequent write is conditional on
   // this exact decision, so two voters cannot create different release dates.
@@ -24,7 +25,7 @@ export async function scheduleEditorRatings(db: Database, now = Date.now(), piec
    statement(db,`DELETE FROM editor_holds WHERE piece_id=? AND EXISTS(SELECT 1 FROM editor_releases WHERE piece_id=?)`,piece.id,piece.id),
   ]);
   const release=await statement(db,`SELECT release_at AS releaseAt,issue_number AS issueNumber FROM editor_releases WHERE piece_id=?`,piece.id).first<{releaseAt:number;issueNumber:number}>();
-  if(release)await db.batch([scheduleNotification(db,piece,release,now)]);
+  if(release){scheduled=release;await db.batch([scheduleNotification(db,piece,release,now)]);}
  }
- return issue;
+ return scheduled;
 }
