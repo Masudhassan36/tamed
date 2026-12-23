@@ -6,7 +6,7 @@ export type Annotation = {
 };
 export type OwnedWork = { id: string; title: string; status: string; submittedAt: string; hasManuscript?: boolean; rating?: string | null; slug?: string; byline?: string | null };
 export type WriterRank = { name: string; rank: number | null; points: number; average: string | null; pieces: number };
-export type WriterActivity = { threadId?:string; id: string; articleId: string; type: 'like' | 'comment' | 'publication' | 'schedule' | 'feedback' | 'reply'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
+export type WriterActivity = { threadId?:string; id: string; articleId: string; type: 'like' | 'comment' | 'publication' | 'schedule' | 'feedback' | 'reply' | 'poll' | 'announcement'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
 export type AccountProfile = {
   registered?: boolean; editor?:boolean; penName?: string; penChangedAt?: number; untamed?: boolean; linkPending?: boolean;
   communityRank?: { rank: number | null; points: number; average: number | null; untamed: number } | null;

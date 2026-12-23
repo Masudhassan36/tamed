@@ -18,6 +18,8 @@ Only scheduled pieces release on Thursday. An individual editor score of 7–10 
 
 ## Writer notifications
 
+Publishing a poll or announcement adds a stable in-app notification for every signed-in TAMED account, including readers without a linked BCWO registration and accounts that join later. Entries come directly from the publication records, so failed publications create no notification and refreshing or voting does not duplicate one. Each account retains its own read state. Notification links open the exact poll/announcement in the account bulletin; readers can view posts while voting remains restricted to registered writers. Open account pages refresh notifications every minute and when focused. No email or browser-push delivery is added.
+
 Feedback and comments support up to 40,000 characters, including Bengali text. Replies use the same allowance. Writers can reply from ratings/feedback on their writing desk or from Notifications; public readers can reply below published feedback and comments. Each conversation supports replies to individual replies and sends in-app notifications to its participants. Reader accounts do not need a BCWO registration to join public conversations or receive replies.
 
 Private feedback threads are restricted to the writer and original reviewer, with anonymous Writer/Reviewer labels. Publication alone does not make an unshared conversation public. Removing original feedback/comments hides their conversations; individual replies appear in TAMED Discussions as `comment:reply:` records and can be removed there without changing ratings. Reply storage is additive in D1 and requires no shared Apps Script deployment.

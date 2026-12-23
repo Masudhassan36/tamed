@@ -33,7 +33,7 @@ export async function writerBulletin(db: Database, user: User, data?: Record<str
   rows<Poll>(db, 'SELECT id,question,options,closed_at FROM writer_polls ORDER BY closed_at IS NOT NULL,created_at DESC LIMIT 30'),
   rows<{ poll_id: string; choice: number; total: number; mine: number }>(db, 'SELECT v.poll_id,v.choice,COUNT(*) AS total,MAX(v.user_id=?) AS mine FROM writer_poll_votes v JOIN (SELECT id FROM writer_polls ORDER BY closed_at IS NOT NULL,created_at DESC LIMIT 30) p ON p.id=v.poll_id GROUP BY v.poll_id,v.choice', user.id),
  ]);
- return json({ announcements, polls: polls.map(poll => {
+ return json({ canVote:!!user.registration_id, announcements, polls: polls.map(poll => {
   const results = votes.filter(vote => vote.poll_id === poll.id);
   const choice = results.find(vote => vote.mine)?.choice ?? null;
   const options: string[] = JSON.parse(poll.options);

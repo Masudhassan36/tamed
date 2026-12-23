@@ -53,7 +53,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
    return json({ reviews: await publishedFeedback(env.DB, article.id, true) });
   }
   if(path==='/api/community/bulletin') {
-   const user = data && data.action !== 'vote' ? await requireEditor(env) : await requireWriter(env);
+   const user = data ? (data.action==='vote' ? await requireWriter(env) : await requireEditor(env)) : (await currentUser(env))!;
    return await writerBulletin(env.DB, user, data);
   }
   if(path==='/api/community/editor')return await editorDesk(env,await requireEditor(env),url,data);

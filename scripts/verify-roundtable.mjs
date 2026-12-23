@@ -645,4 +645,45 @@ assert.equal((await request('/api/community/cover?id=withdrawn-live-copy')).resp
 execute("UPDATE pieces SET status='pending' WHERE id='withdrawn-live-copy'");execute('INSERT INTO reviews(piece_id,user_id,weight,rating,feedback,created_at,updated_at) VALUES(?,?,1,9,?,?,?)','withdrawn-live-copy',editors[0].id,'A positive score must not override withdrawal.',Date.now(),Date.now());execute("INSERT INTO ballot_roles(kind,article_id,user_id,editor) VALUES('piece','withdrawn-live-copy',?,1)",editors[0].id);
 await worker.scheduled({scheduledTime:Date.now()},env);assert.equal(get("SELECT piece_id FROM editor_releases WHERE piece_id='withdrawn-live-copy'"),undefined);
 
+// Broadcast notification visibility is independent of writing ownership and vote eligibility.
+assert.equal((await request('/api/community/bulletin')).response.status,401);
+assert.equal((await request('/api/community/bulletin',{action:'announce',title:'Unauthorised',body:'Must not be published.'},reader.cookie)).response.status,403);
+assert.equal((await request('/api/community/bulletin',{action:'createPoll',question:'Unauthorised?',options:['Yes','No']},author.cookie)).response.status,403);
+assert.equal((await request('/api/community/bulletin',{action:'announce',title:'Invalid announcement',body:''},editors[0].cookie)).response.status,400);
+assert.equal(get('SELECT COUNT(*) AS count FROM writer_announcements').count,0);
+const noticeBoard=await request('/api/community/bulletin',{action:'announce',title:'A journal-wide announcement',body:'This announcement is for every reader and writer.'},editors[0].cookie);
+assert.equal(noticeBoard.response.status,200,JSON.stringify(noticeBoard.body));
+const broadcastAnnouncement=noticeBoard.body.announcements[0];
+const pollBoard=await request('/api/community/bulletin',{action:'createPoll',question:'Should this local test proposal proceed?',options:['Yes','No']},editors[0].cookie);
+assert.equal(pollBoard.response.status,200,JSON.stringify(pollBoard.body));const broadcastPoll=pollBoard.body.polls[0];
+const newReader=user(8300,false);
+for(const recipient of [author,reviewers[0],reader,editors[0],newReader]){
+ const notices=(await request('/api/community/notifications',null,recipient.cookie)).body.activity.filter(item=>item.type==='poll'||item.type==='announcement');
+ assert.equal(notices.length,2,'Every existing and later signed-in account receives both bulletin notifications');
+ assert.equal(notices.filter(item=>item.id==='bulletin:announcement:'+broadcastAnnouncement.id).length,1);
+ assert.equal(notices.filter(item=>item.id==='bulletin:poll:'+broadcastPoll.id).length,1);
+ assert.equal(notices.find(item=>item.type==='poll').href,'/account#poll-'+broadcastPoll.id);
+ assert.equal(notices.find(item=>item.type==='announcement').href,'/account#announcement-'+broadcastAnnouncement.id);
+ assert.equal(notices.find(item=>item.type==='announcement').text,broadcastAnnouncement.body);
+ assert(notices.every(item=>item.createdAt===new Date(item.createdAt).toISOString()));
+ assert(notices.every(item=>!item.threadId&&!item.articleId),'Bulletins do not expose private conversations or manuscripts');
+}
+const readerBoard=(await request('/api/community/bulletin',null,reader.cookie)).body;
+assert.equal(readerBoard.canVote,false);assert(readerBoard.announcements.some(item=>item.id===broadcastAnnouncement.id));assert(readerBoard.polls.some(item=>item.id===broadcastPoll.id));
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:broadcastPoll.id,choice:0},reader.cookie)).response.status,403,'Opening notifications does not grant voting permissions');
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:broadcastPoll.id,choice:0},author.cookie)).response.status,200);
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:broadcastPoll.id,choice:0},author.cookie)).response.status,409);
+assert.equal((await request('/api/community/notifications',null,reader.cookie)).body.activity.filter(item=>item.type==='poll'||item.type==='announcement').length,2,'Voting and refreshes do not duplicate broadcast notifications');
+const otherLastRead=get('SELECT last_read FROM users WHERE id=?',author.id).last_read;
+assert.equal((await request('/api/account',{action:'readNotifications'},reader.cookie)).response.status,200);
+const readerProfile=(await request('/api/account',null,reader.cookie)).body;
+assert.equal(readerProfile.activity.filter(item=>(item.type==='poll'||item.type==='announcement')&&item.createdAt>readerProfile.lastRead).length,0);
+assert.equal(get('SELECT last_read FROM users WHERE id=?',author.id).last_read,otherLastRead,'Reading one account’s notifications does not mark them read for anyone else');
+assert.equal((await request('/api/community/bulletin',{action:'closePoll',poll:broadcastPoll.id},editors[0].cookie)).response.status,200);
+const closedNotice=(await request('/api/community/notifications',null,reader.cookie)).body.activity.find(item=>item.id==='bulletin:poll:'+broadcastPoll.id);assert(closedNotice.text.includes('closed'));
+assert((await request('/api/community/bulletin',null,reader.cookie)).body.polls.find(item=>item.id===broadcastPoll.id).totals);
+execute('DELETE FROM writer_poll_votes WHERE poll_id=?',broadcastPoll.id);execute('DELETE FROM writer_polls WHERE id=?',broadcastPoll.id);
+assert(!(await request('/api/community/notifications',null,reader.cookie)).body.activity.some(item=>item.id==='bulletin:poll:'+broadcastPoll.id),'Removed polls leave no stale notification');
+console.log('PASS: new polls and announcements notify all writer/editor/reader accounts; direct post links; no duplicate notifications; existing and later accounts; independent read state; closed/removed polls; editor-only creation and writer-only voting. No live posts, votes, emails or remote writes.');
+
 console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; distinct immutable voters; editor-approved Thursday publication; no automatic vote threshold; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');
