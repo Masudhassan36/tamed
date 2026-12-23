@@ -6,8 +6,13 @@ export function ensureCommunitySchema(db: Database) {
  if (!pending) {
   pending = (async()=>{
    const installed=await db.prepare("SELECT value FROM integration_state WHERE key='community-schema-version'").first<{value:string}>().catch(()=>null);
-   if(installed?.value==='2026-12-18-writer-bulletin-1')return;
+   if(installed?.value==='2026-12-23-discussion-replies-1')return;
    await db.batch([
+   db.prepare('CREATE TABLE IF NOT EXISTS discussion_threads(id TEXT PRIMARY KEY,root_id TEXT NOT NULL,article_id TEXT NOT NULL,UNIQUE(root_id,article_id))'),
+   db.prepare('CREATE TABLE IF NOT EXISTS discussion_replies(id TEXT PRIMARY KEY,thread_id TEXT NOT NULL REFERENCES discussion_threads(id),user_id TEXT NOT NULL REFERENCES users(id),parent_id TEXT REFERENCES discussion_replies(id),private INTEGER NOT NULL CHECK(private IN (0,1)),text TEXT NOT NULL,created_at TEXT NOT NULL)'),
+   db.prepare('CREATE INDEX IF NOT EXISTS discussion_replies_thread ON discussion_replies(thread_id,created_at)'),
+   db.prepare('CREATE INDEX IF NOT EXISTS discussion_replies_user ON discussion_replies(user_id,created_at)'),
+   db.prepare('CREATE TABLE IF NOT EXISTS reply_notifications(id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),thread_id TEXT NOT NULL REFERENCES discussion_threads(id),article_id TEXT NOT NULL,title TEXT NOT NULL,text TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(id,user_id))'),
    db.prepare("CREATE TABLE IF NOT EXISTS writer_announcements(id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)"),
    db.prepare("CREATE TABLE IF NOT EXISTS writer_polls(id TEXT PRIMARY KEY, question TEXT NOT NULL, options TEXT NOT NULL, created_at INTEGER NOT NULL, closed_at INTEGER)"),
    db.prepare("CREATE TABLE IF NOT EXISTS writer_poll_votes(poll_id TEXT NOT NULL REFERENCES writer_polls(id), user_id TEXT NOT NULL REFERENCES users(id), choice INTEGER NOT NULL, PRIMARY KEY(poll_id,user_id))"),
@@ -39,7 +44,7 @@ export function ensureCommunitySchema(db: Database) {
    db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
    db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),
   ]);
-   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-18-writer-bulletin-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-23-discussion-replies-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
   })().catch(error => { ready.delete(db); throw error; });
   ready.set(db, pending);
  }

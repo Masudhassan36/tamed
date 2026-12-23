@@ -18,6 +18,10 @@ Only editor-scheduled pieces release on Thursday. Ratings alone do not publish a
 
 ## Writer notifications
 
+Feedback and comments support up to 40,000 characters, including Bengali text. Replies use the same allowance. Writers can reply from ratings/feedback on their writing desk or from Notifications; public readers can reply below published feedback and comments. Each conversation supports replies to individual replies and sends in-app notifications to its participants. Reader accounts do not need a BCWO registration to join public conversations or receive replies.
+
+Private feedback threads are restricted to the writer and original reviewer, with anonymous Writer/Reviewer labels. Publication alone does not make an unshared conversation public. Removing original feedback/comments hides their conversations; individual replies appear in TAMED Discussions as `comment:reply:` records and can be removed there without changing ratings. Reply storage is additive in D1 and requires no shared Apps Script deployment.
+
 Scheduling, peer feedback, editor feedback, archive feedback and new article comments generate private in-app notifications. A writer is linked to a source only after the private registration backend proves ownership, or through the existing authenticated submission ownership. Original-source writers who have not opened TAMED yet see their notifications when they later claim their desk.
 
 Private peer responses do not reveal reviewer IDs in author notifications. The editor can inspect identities in the protected desk. Profiles refresh notifications while open. A deletion from TAMED Discussions also removes the corresponding notification and feedback text while retaining its immutable rating.

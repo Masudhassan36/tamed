@@ -531,4 +531,88 @@ console.log('PASS: editor-only complete inbox and originals; zero-vote Thursday 
 
 console.log('PASS: private personalised feeds; interests and reading isolation; actual badge counts; explicit public feedback consent and role ordering; public covers; ID-only suggestions, CSRF and spam limits.');
 
+// Long feedback and authenticated reply threads exercise the deployed Worker,
+// real SQLite, notification routing, privacy and the existing Sheets removal flow.
+const replyAuthor=user(8100),replyReviewer=user(8101),replyReader=user(8102,false),replyStranger=user(8103);
+piece('reply-private',replyAuthor.id);
+execute('INSERT INTO source_owners(source_id,user_id) VALUES(?,?)','SUB-reply-private',replyAuthor.id);
+execute('INSERT INTO assignments(id,issue_id,piece_id,reviewer_id,weight,created_at) VALUES(?,?,?,?,1,?)','reply-assignment','round-1','reply-private',replyReviewer.id,now);
+const longFeedback='বাংলা critique with paragraphs.\n'.repeat(1200).slice(0,40000);
+assert(longFeedback.length>2000);
+assert.equal((await request('/api/community/review',{assignmentId:'reply-assignment',rating:7,feedback:'x'.repeat(40001)},replyReviewer.cookie)).response.status,400);
+assert.equal((await request('/api/community/review',{assignmentId:'reply-assignment',rating:7,feedback:longFeedback},replyReviewer.cookie)).response.status,200);
+assert.equal(get('SELECT feedback FROM reviews WHERE piece_id=?','reply-private').feedback,longFeedback.trim());
+const privateNotice=(await request('/api/community/notifications',null,replyAuthor.cookie)).body.activity.find(item=>item.type==='feedback');
+assert(privateNotice.threadId);
+const privateThread=privateNotice.threadId;
+assert.equal((await request('/api/community/replies?id='+privateThread)).response.status,401);
+assert.equal((await request('/api/community/replies?id='+privateThread,null,replyStranger.cookie)).response.status,403);
+assert.equal((await request('/api/community/replies',{threadId:privateThread,text:'Forged reply'},replyReader.cookie)).response.status,403);
+const authorReply=await request('/api/community/replies',{threadId:privateThread,text:'Thank you. Could you explain your suggestion?'},replyAuthor.cookie);
+assert.equal(authorReply.response.status,201,JSON.stringify(authorReply.body));assert.equal(authorReply.body.private,true);
+assert.equal((await request('/api/community/replies',{threadId:privateThread,text:'Too soon'},replyAuthor.cookie)).response.status,429);
+const reviewerNotice=(await request('/api/community/notifications',null,replyReviewer.cookie)).body.activity.find(item=>item.type==='reply');
+assert.equal(reviewerNotice.threadId,privateThread);
+const reviewerReply=await request('/api/community/replies',{threadId:privateThread,parentId:authorReply.body.replies[0].id,text:'Here is the explanation.\n'+longFeedback},replyReviewer.cookie);
+assert.equal(reviewerReply.response.status,201,JSON.stringify(reviewerReply.body));assert.equal(reviewerReply.body.replies[1].firstName,'Reviewer');
+for(const secret of [replyAuthor.email,replyReviewer.email,'Pen Name 8100','Pen Name 8101','user-8101','BCWO-8101'])assert(!JSON.stringify(reviewerReply.body).includes(secret),'Private reply identity leaked: '+secret);
+assert.equal((await request('/api/community/notifications',null,replyAuthor.cookie)).body.activity.filter(item=>item.type==='reply').length,1);
+assert.equal((await request('/api/community/notifications',null,replyStranger.cookie)).body.activity.length,0);
+execute("UPDATE pieces SET status='accepted' WHERE id='reply-private'");
+assert.equal((await request('/api/community/replies?id='+privateThread)).response.status,401,'Publication does not expose unshared feedback or replies');
+assert(!(await request('/api/comments?article=reply-private')).body.feedback.length);
+// Even consented feedback can have a private conversation before publication.
+// Publishing that feedback must not publish replies written in private.
+execute('UPDATE reviews SET public_consent=1,public_approved=1 WHERE piece_id=?','reply-private');
+assert.equal((await request('/api/community/replies?id='+privateThread)).body.replies.length,0);
+const publishedPrivate=(await request('/api/community/replies?id='+privateThread,null,replyAuthor.cookie)).body;
+assert.equal(publishedPrivate.replies.length,2);assert(publishedPrivate.replies.every(item=>item.private===1));assert.equal(publishedPrivate.replies[1].firstName,'Reviewer');
+assert.equal((await request('/api/community/replies',{threadId:privateThread,parentId:authorReply.body.replies[0].id,text:'Guess a hidden reply'},replyStranger.cookie)).response.status,404);
+execute('UPDATE reviews SET public_consent=0,public_approved=0 WHERE piece_id=?','reply-private');
+const publicComment=await request('/api/comments',{article:'reply-private',text:'A comment long enough for a full critique.\n'+longFeedback},replyReader.cookie);
+assert.equal(publicComment.response.status,201,JSON.stringify(publicComment.body));const publicThread=publicComment.body.comment.threadId;
+assert(publicThread);assert.equal((await request('/api/community/replies?id='+publicThread)).body.private,false);
+assert.equal((await request('/api/community/replies',{threadId:publicThread,text:'Guest reply'})).response.status,401);
+assert.equal((await request('/api/community/replies',{threadId:publicThread,text:'Cross site'},replyStranger.cookie,'https://evil.test')).response.status,403);
+assert.equal((await request('/api/community/replies',{threadId:publicThread,parentId:authorReply.body.replies[0].id,text:'Wrong thread'},replyStranger.cookie)).response.status,404);
+assert.equal((await request('/api/community/replies',{threadId:publicThread,text:'x'.repeat(40001)},replyStranger.cookie)).response.status,400);
+const readerReply=await request('/api/community/replies',{threadId:publicThread,text:'A reader can join this conversation.'},replyStranger.cookie);
+assert.equal(readerReply.response.status,201,JSON.stringify(readerReply.body));assert.equal(readerReply.body.replies[0].firstName,'Pen Name 8103');
+assert.equal((await request('/api/community/notifications',null,replyReader.cookie)).body.activity.filter(item=>item.type==='reply').length,1,'Commenters without BCWO registration receive reply notifications');
+assert.equal((await request('/api/community/replies?id='+publicThread)).body.replies.length,1);
+const publicFeedbackThread=(await request('/api/comments?article=public-feedback-piece')).body.feedback[0].threadId;assert(publicFeedbackThread);
+assert.equal((await request('/api/community/replies?id='+publicFeedbackThread)).response.status,200,'Consented rating feedback has a reply thread');
+const privateStats=(await request('/api/community/stats?id=reply-private',null,replyAuthor.cookie)).body;
+assert.equal(privateStats.feedback[0].threadId,privateThread);assert(!JSON.stringify(privateStats).includes(replyReviewer.id));
+// Rejecting a manuscript does not prevent its writer from replying privately.
+execute("UPDATE pieces SET status='rejected',moderation='held' WHERE id='reply-private'");
+assert.equal((await request('/api/community/replies?id='+privateThread,null,replyAuthor.cookie)).response.status,200);
+assert.equal((await request('/api/community/replies?id='+publicThread)).response.status,401);
+execute("UPDATE pieces SET status='accepted',moderation='approved' WHERE id='reply-private'");
+for(let i=0;i<15;i++)await request('/api/community/editor',{action:'sync'},editors[0].cookie);
+const replySheet=syncBackend.sheets.get('TAMED Discussions'),replySheetIndex=replySheet.rows.findIndex(row=>row[0]==='comment:reply:'+readerReply.body.replies[0].id);
+assert(replySheetIndex>0,'Replies are available in the existing moderation worksheet');replySheet.deleteRow(replySheetIndex+1);
+await request('/api/community/editor',{action:'sync'},editors[0].cookie);
+assert.equal((await request('/api/community/replies?id='+publicThread)).body.replies.length,0,'Removing a reply from Sheets hides it');
+assert(!(await request('/api/community/notifications',null,replyReader.cookie)).body.activity.some(item=>item.type==='reply'),'Removed replies lose their notifications');
+execute("INSERT INTO sheet_records(id,kind,state,synced_at) VALUES(?,'feedback','deleted',?) ON CONFLICT(id) DO UPDATE SET state='deleted'",'feedback:piece:reply-private:'+replyReviewer.id,Date.now());
+assert.equal((await request('/api/community/replies?id='+privateThread,null,replyAuthor.cookie)).response.status,404,'Removing root feedback also hides the private conversation');
+assert(!(await request('/api/community/notifications',null,replyAuthor.cookie)).body.activity.some(item=>item.type==='reply'));
+editorBackend.submissions.rows.push(['source-long-feedback',new Date().toISOString(),'Local Source Author','Private Pen','local-source@example.invalid','','','anonymous','fiction','Long critique source','English',originalFile.getUrl(),'','Received']);
+const longEditor=await request('/api/community/editor',{action:'hold',id:'source-long-feedback',feedback:longFeedback},editors[0].cookie);
+assert.equal(longEditor.response.status,200,JSON.stringify(longEditor.body));assert.equal(get('SELECT text FROM editor_feedback WHERE piece_id=?',longEditor.body.id).text,longFeedback.trim());
+const longArchiveUser=user(8104);assert.equal((await request('/api/community/rate-archive',{slug:archived.slug,rating:8,feedback:longFeedback},longArchiveUser.cookie)).response.status,200);
+console.log('PASS: long Unicode peer/editor/archive feedback and comments; public and private replies; replies to replies; anonymous identities; author/reviewer/reader notifications; cross-account and cross-thread isolation; CSRF and rate limits; publication privacy; replies after rejection; Sheets moderation and deletion propagation.');
+
+piece('archived-source-conversation',replyAuthor.id);
+execute('UPDATE pieces SET submission_id=? WHERE id=?',archivedId,'archived-source-conversation');
+execute('INSERT INTO editor_feedback(piece_id,user_id,text,public_consent,created_at) VALUES(?,?,?,?,?)','archived-source-conversation',editors[0].id,'Consented feedback on a piece published into the archive.',1,Date.now());
+const archivedFeedback=(await request('/api/community/published-feedback?slug='+archived.slug)).body.reviews.find(item=>item.text.includes('published into the archive'));
+assert(archivedFeedback?.threadId);assert(!('root' in archivedFeedback));
+assert.equal((await request('/api/community/replies?id='+archivedFeedback.threadId)).response.status,200,'Archived source feedback stays replyable even when the original review record is pending');
+const archiveReplyReader=user(8110,false);
+assert.equal((await request('/api/community/replies',{threadId:archivedFeedback.threadId,text:'A reply on the published archive feedback.'},archiveReplyReader.cookie)).response.status,201);
+const roundtableFeedback=(await request('/api/community/public?id=public-feedback-piece')).body.reviews;
+assert(roundtableFeedback.every(item=>item.threadId),'The published feedback view exposes reply controls');
+
 console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; distinct immutable voters; editor-approved Thursday publication; no automatic vote threshold; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { roundtable } from "@/lib/roundtable-client";
 import UntamedBadge from "./UntamedBadge";
+import DiscussionReplies from "./DiscussionReplies";
 
-export type SharedFeedback = { text: string; firstName: string; timestamp: number; editor?: number; untamed?: number };
+export type SharedFeedback = { threadId?:string; text: string; firstName: string; timestamp: number; editor?: number; untamed?: number };
 
 export function PublishedFeedbackList({ reviews }: { reviews?: SharedFeedback[] }) {
   if (!reviews?.length) return null;
@@ -17,6 +18,7 @@ export function PublishedFeedbackList({ reviews }: { reviews?: SharedFeedback[] 
           {review.editor ? <UntamedBadge editor /> : review.untamed ? <UntamedBadge /> : null}
         </div>
         <p>{review.text}</p>
+        {review.threadId && <DiscussionReplies threadId={review.threadId}/>}
       </article>)}
     </div>
   </section>;

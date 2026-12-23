@@ -101,3 +101,11 @@
 .identity-switcher > p { flex-basis:100%; font-size:.8rem; margin:0; }
 .editor-certificate-card .certificate-mark { color:light-dark(#245e9b, #a9cbf0); }
 
+
+.discussion-replies{margin-block:1rem;padding-block:.5rem;border-top:1px solid var(--line,#ddd)}
+.discussion-replies textarea{display:block;width:100%;min-height:8rem;padding:.8rem;border:1px solid var(--line,#ccc);background:var(--paper,#fff);color:inherit;font:inherit;resize:vertical}
+.discussion-reply-list{list-style:none;padding:0;margin:1rem 0}
+.discussion-reply-list>li{padding:1rem;border-left:2px solid var(--line,#ddd);margin-block:.8rem}
+.discussion-reply-list header{font-size:.85rem}
+.discussion-root-text,.discussion-reply-list p,.writer-activity>p:not(.eyebrow),.editor-review>p,.rating-distribution blockquote>p{white-space:pre-wrap;overflow-wrap:anywhere}
+.discussion-reply-list blockquote{margin:.8rem 0;padding-left:.8rem;font-size:.85rem;overflow-wrap:anywhere}

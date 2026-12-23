@@ -6,6 +6,7 @@ import { writerBulletin } from './writer-bulletin';
 import {accountIdentities} from './account-identities';
 import {writingDrafts} from './writing-drafts';
 import {privateNotifications} from './writer-notifications';
+import {discussionReplies} from './discussion-replies';
 import { syncSheets } from './sheet-sync';
 import { requireEditor,editorDesk,editorCopy } from './editor-desk';
 import { writerDownload,verifyCertificate } from './writer-downloads';
@@ -33,7 +34,8 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
  try {
   await ensureCommunitySchema(env.DB);
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
-  const data = request.method === 'POST' ? await input(request, ['/api/community/submit','/api/community/editor','/api/community/drafts'].includes(path) ? 1100000 : 24000) : undefined;
+  const data = request.method === 'POST' ? await input(request, ['/api/community/submit','/api/community/editor','/api/community/drafts'].includes(path) ? 1100000 : ['/api/community/replies','/api/comments','/api/community/review','/api/community/rate','/api/community/rate-archive'].includes(path) ? 250000 : 24000) : undefined;
+  if(path==='/api/community/replies'){if(!data)await syncSheets(env);const result=await discussionReplies(env,await currentUser(env,false),url,data);if(data)await syncSheets(env,true);return result;}
   if(path==='/api/community/identities')return await accountIdentities(env,(await currentUser(env))!,data);
   if(path==='/api/community/drafts')return await writingDrafts(env.DB,(await currentUser(env))!,url,data);
   if(path==='/api/community/notifications'){const owner=await currentUser(env);return json({activity:await privateNotifications(env.DB!,owner!)});}

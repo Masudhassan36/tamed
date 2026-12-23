@@ -38,7 +38,7 @@ export async function rateArchive(env: CommunityEnv, user: User, data: Record<st
  const previous = await statement(db,'SELECT rating FROM archive_ratings WHERE article_id=? AND user_id=?',article.id,user.id).first<{rating:number}>();
  if (previous) { assert(previous.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409); return json({saved:true,alreadyRated:true}); }
  const feedback=typeof data.feedback==='string'?data.feedback.trim():'';
- assert(feedback.length<=2000&&(!feedback||feedback.length>=20),'Write feedback of 20–2,000 characters.');
+ assert(feedback.length<=40000&&(!feedback||feedback.length>=20),'Write feedback of 20–40,000 characters.');
  const writerKey = summary.rank?.name ?? null;
  if (writerKey) await statement(db,'INSERT OR IGNORE INTO writer_rankings(writer_key,name,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,0,0,0,0)',writerKey,summary.byline||writerKey).run();
  await db.batch([statement(db,`INSERT OR IGNORE INTO archive_ratings(article_id,user_id,writer_key,slug,title,rating,weight,created_at) SELECT ?,?,?,?,?,?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,? FROM users WHERE id=? AND registration_id IS NOT NULL`,article.id,user.id,writerKey,data.slug,summary.title,data.rating,Date.now(),user.id),ballotRole(db,'archive',article.id,user.id),statement(db,'INSERT OR IGNORE INTO rating_feedback(article_id,user_id,text,public_consent,approved,created_at) VALUES(?,?,?,?,?,?)',article.id,user.id,feedback,data.shareFeedback===true?1:0,data.shareFeedback===true?1:0,Date.now())]);
