@@ -1,4 +1,5 @@
 import {rememberIdentity} from './account-identities';
+import {hasAccountAccess,assertAccountAccess,eligibleRegistration,SEASON_ONE_ACCESS_END} from './account-access';
 import { isEditorId } from '../src/lib/editor-role';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { cookies } from './cookies';
@@ -36,6 +37,8 @@ export async function bridge(env: CommunityEnv, email: string, legacyToken?: str
 export async function refreshLink(env: CommunityEnv, user: User, registrationId = user.registration_id, requireMatch = false): Promise<User> {
  const link = await bridge(env, user.email, user.legacy_token, registrationId);
  if (requireMatch) assert(link.registered, 'That registration does not match your account email.', 401);
+ if(requireMatch&&Date.now()>=SEASON_ONE_ACCESS_END)assert(await eligibleRegistration(env,link.registrationId),'This registration no longer grants TAMED access. Your account is preserved.',403);
+ if(requireMatch){await rememberIdentity(env,user.id,{registered:!!user.registration_id,registrationId:user.registration_id||undefined,token:user.legacy_token||undefined,name:user.real_name});await rememberIdentity(env,user.id,link);}
  const linkedAt = link.requiresRegistrationId ? -Date.now() : Date.now();
  await statement(env.DB!, 'UPDATE users SET registration_id=?, legacy_token=?, real_name=CASE WHEN ? THEN ? ELSE real_name END, linked_at=? WHERE id=?', link.registered ? link.registrationId : null, link.token ?? null, link.registered ? 1 : 0, link.name ?? user.real_name, linkedAt, user.id).run();
  const editorLink=await statement(env.DB!,'SELECT registration_id,legacy_token FROM editor_links WHERE user_id=?',user.id).first<{registration_id:string;legacy_token:string}>();
@@ -43,15 +46,16 @@ export async function refreshLink(env: CommunityEnv, user: User, registrationId 
  if(editorLink){const checked=await bridge(env,user.email,editorLink.legacy_token,editorLink.registration_id);editor=checked.registered&&isEditorId(checked.registrationId)?1:0;await statement(env.DB!,'UPDATE editor_links SET active=?,legacy_token=?,linked_at=? WHERE user_id=?',editor,checked.token||editorLink.legacy_token,Date.now(),user.id).run();}
  return { ...user, editor, registration_id: link.registered ? link.registrationId! : null, legacy_token: link.token ?? null, real_name: link.name ?? user.real_name, linked_at: linkedAt };
 }
-export async function currentUser(env: CommunityEnv, required = true): Promise<User | null> {
+export async function currentUser(env: CommunityEnv, required = true, recovery = false): Promise<User | null> {
  const token = (await cookies()).get(SESSION)?.value;
  const user = token && /^[a-f0-9-]{72}$/i.test(token) ? await statement(env.DB!, 'SELECT u.*,COALESCE((SELECT active FROM editor_links e WHERE e.user_id=u.id),0) AS editor FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.hash=? AND s.expires>?', await hash(token), Date.now()).first<User>() : null;
  if (required) assert(user, 'Please sign in to your TAMED account.', 401);
+ if(user&&!recovery&&!(await hasAccountAccess(env,user))){if(!required)return null;await assertAccountAccess(env,user);}
  return user || null;
 }
 export async function requireWriter(env: CommunityEnv): Promise<User> {
  const user = await currentUser(env); const linked = await refreshLink(env, user!);
- assert(linked.registration_id, 'Sign in with an active Season 1 or Season 2 BCWO registration to submit and review.', 403); return linked;
+ assert(linked.registration_id, 'Sign in with an eligible BCWO registration to submit and review.', 403);await assertAccountAccess(env,linked);return linked;
 }
 export async function googleConfig(env: CommunityEnv) {
  assert(env.GOOGLE_CLIENT_ID, 'Google sign-in is being set up.', 503);
@@ -133,6 +137,7 @@ export async function registrationLogin(request: Request, env: CommunityEnv, dat
  const link = await bridge(env, email, null, registrationId);
  assert(link.registered && link.registrationId?.trim().toLowerCase() === registrationId.toLowerCase(), 'Those details do not match an active registration.', 401);
  const user = await statement(env.DB!, 'SELECT * FROM users WHERE email=?', email).first<User & { google_sub: string }>();
+ if(Date.now()>=SEASON_ONE_ACCESS_END)assert(await eligibleRegistration(env,link.registrationId),'This ID no longer grants TAMED access. Your existing account is preserved; use an eligible ID with the same email.',403);
  if(user){await rememberIdentity(env,user.id,{registered:!!user.registration_id,registrationId:user.registration_id||undefined,token:user.legacy_token||undefined,name:user.real_name});await rememberIdentity(env,user.id,link);}
  if(user?.registration_id && user.registration_id.toLowerCase()!==link.registrationId.toLowerCase() && isEditorId(link.registrationId)){
   // Keep the writer registration/session so private manuscripts stay accessible.

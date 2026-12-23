@@ -6,8 +6,13 @@ export function ensureCommunitySchema(db: Database) {
  if (!pending) {
   pending = (async()=>{
    const installed=await db.prepare("SELECT value FROM integration_state WHERE key='community-schema-version'").first<{value:string}>().catch(()=>null);
-   if(installed?.value==='2026-12-23-discussion-replies-1')return;
+   if(installed?.value==='2026-12-23-desk-access-1')return;
    await db.batch([
+   db.prepare('CREATE TABLE IF NOT EXISTS account_profile_cache(user_id TEXT PRIMARY KEY REFERENCES users(id),data TEXT NOT NULL,updated_at INTEGER NOT NULL)'),
+   db.prepare('CREATE TABLE IF NOT EXISTS account_manuscript_identities(user_id TEXT NOT NULL REFERENCES users(id),source_id TEXT NOT NULL,registration_id TEXT NOT NULL,PRIMARY KEY(user_id,source_id))'),
+   db.prepare("CREATE TABLE IF NOT EXISTS writer_bulletin_versions(kind TEXT NOT NULL CHECK(kind IN ('poll','announcement')),id TEXT NOT NULL,revision INTEGER NOT NULL,write_id TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL,updated_by TEXT NOT NULL,PRIMARY KEY(kind,id))"),
+   db.prepare('CREATE TABLE IF NOT EXISTS writer_bulletin_history(kind TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL,archived_at INTEGER NOT NULL,editor_id TEXT NOT NULL,PRIMARY KEY(kind,id,revision))'),
+   db.prepare('CREATE TABLE IF NOT EXISTS writer_poll_vote_history(poll_id TEXT NOT NULL,revision INTEGER NOT NULL,user_id TEXT NOT NULL,choice INTEGER NOT NULL,archived_at INTEGER NOT NULL,PRIMARY KEY(poll_id,revision,user_id))'),
    db.prepare('CREATE TABLE IF NOT EXISTS discussion_threads(id TEXT PRIMARY KEY,root_id TEXT NOT NULL,article_id TEXT NOT NULL,UNIQUE(root_id,article_id))'),
    db.prepare('CREATE TABLE IF NOT EXISTS discussion_replies(id TEXT PRIMARY KEY,thread_id TEXT NOT NULL REFERENCES discussion_threads(id),user_id TEXT NOT NULL REFERENCES users(id),parent_id TEXT REFERENCES discussion_replies(id),private INTEGER NOT NULL CHECK(private IN (0,1)),text TEXT NOT NULL,created_at TEXT NOT NULL)'),
    db.prepare('CREATE INDEX IF NOT EXISTS discussion_replies_thread ON discussion_replies(thread_id,created_at)'),
@@ -44,7 +49,7 @@ export function ensureCommunitySchema(db: Database) {
    db.prepare('CREATE INDEX IF NOT EXISTS reviews_user ON reviews(user_id)'),
    db.prepare('CREATE INDEX IF NOT EXISTS archive_ratings_writer ON archive_ratings(writer_key)'),
   ]);
-   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-23-discussion-replies-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+   await db.prepare("INSERT INTO integration_state(key,value) VALUES('community-schema-version','2026-12-23-desk-access-1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
   })().catch(error => { ready.delete(db); throw error; });
   ready.set(db, pending);
  }

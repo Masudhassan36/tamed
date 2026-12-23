@@ -9,7 +9,7 @@ export interface Database { prepare(sql: string): Statement; batch(statements: S
 export type CommunityEnv = {
  ASSETS?:{fetch(request:Request):Promise<Response>};
  DB?: Database; GOOGLE_CLIENT_ID?: string; TAMED_BRIDGE_SECRET?: string;
- GOOGLE_SCRIPT_URL?: string; COMMUNITY_ENABLED?: string; ROUNDTABLE_AUTO_PUBLISH?: string;
+ GOOGLE_SCRIPT_URL?: string; COMMUNITY_ENABLED?: string; ROUNDTABLE_AUTO_PUBLISH?: string; TAMED_ACTIVE_SEASON?:string;
 };
 export type User = {
  editor?:number; id: string; email: string; real_name: string; pen_name: string; pen_changed_at: number;

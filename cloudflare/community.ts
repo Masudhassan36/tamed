@@ -1,10 +1,12 @@
 import {withdrawnArticleIds} from '../src/lib/publication-policy';
+import {hasAccountAccess,activeSeason,eligibleRegistration,SEASON_ONE_ACCESS_END} from './account-access';
 import { publicPenName } from '../src/lib/pen-name';
 import { publishedFeedback } from './published-feedback';
 import { getArticleBySlug } from '@/lib/articles';
 import { getHistoricalRatings } from '@/lib/writer-catalog';
 import { writerBulletin } from './writer-bulletin';
 import {accountIdentities} from './account-identities';
+import {manuscriptToken} from './account-manuscripts';
 import {writingDrafts} from './writing-drafts';
 import {privateNotifications} from './writer-notifications';
 import {discussionReplies} from './discussion-replies';
@@ -37,7 +39,7 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   assert(request.method === 'GET' || request.method === 'POST', 'Method not allowed.', 405);
   const data = request.method === 'POST' ? await input(request, ['/api/community/submit','/api/community/editor','/api/community/drafts'].includes(path) ? 1100000 : ['/api/community/replies','/api/comments','/api/community/review','/api/community/rate','/api/community/rate-archive'].includes(path) ? 250000 : 24000) : undefined;
   if(path==='/api/community/replies'){if(!data)await syncSheets(env);const result=await discussionReplies(env,await currentUser(env,false),url,data);if(data)await syncSheets(env,true);return result;}
-  if(path==='/api/community/identities')return await accountIdentities(env,(await currentUser(env))!,data);
+  if(path==='/api/community/identities')return await accountIdentities(env,(await currentUser(env,true,true))!,data);
   if(path==='/api/community/drafts')return await writingDrafts(env.DB,(await currentUser(env))!,url,data);
   if(path==='/api/community/notifications'){const owner=await currentUser(env);return json({activity:await privateNotifications(env.DB!,owner!)});}
   if(path==='/api/community/bylines' && !data) {
@@ -82,21 +84,28 @@ export async function community(request: Request, env: CommunityEnv): Promise<Re
   }
   if (path === '/api/account') {
    if (data?.action === 'logout') return await logout(env);
-   const user = (await currentUser(env))!;
+   const user = (await currentUser(env,true,true))!;
    if (data?.action === 'linkRegistration') {
     assert(data.registrationId == null || (typeof data.registrationId === 'string' && data.registrationId.trim().length <= 120), 'Enter your registration ID.');
     const requested = typeof data.registrationId === 'string' ? data.registrationId.trim() : '';
     const linked = await refreshLink(env, user, requested || user.registration_id, !!requested);
+    assert(Date.now()<SEASON_ONE_ACCESS_END||await eligibleRegistration(env,linked.registration_id)||linked.editor,'This ID no longer grants TAMED access. Your account data are preserved.',403);
     return await profile(env, linked);
+   }
+   if(!(await hasAccountAccess(env,user))){
+    assert(!data&&!url.searchParams.has('article')&&!url.searchParams.has('library'),'Your account is preserved, but this registration no longer grants access.',403);
+    return json({restricted:true,currentSeason:activeSeason(env),name:user.real_name,email:user.email,registrationId:user.registration_id||'',works:[],annotations:[],ranks:[],activity:[],likes:[],lastRead:user.last_read});
    }
    if (data) return await accountAction(env, user, data);
    if (url.searchParams.has('article') || url.searchParams.has('library')) return await library(env, user, url.searchParams);
    if (url.searchParams.has('activity')) return json({ activity: [], nextCursor: null });
-   return await profile(env, user);
+   return await profile(env, user,url.searchParams.get('fast')==='1');
   }
   if (path === '/api/account/file') {
    const user = await requireWriter(env); assert(user.legacy_token, 'Your manuscript is temporarily unavailable.', 503);
-   const headers = new Headers(request.headers); headers.set('cookie', 'tamed-account-session=' + user.legacy_token);
+   const source=url.searchParams.get('id')||'';assert(/^[a-z0-9_-]{1,150}$/i.test(source),'Invalid manuscript.');
+   const token=await manuscriptToken(env,user,source);
+   const headers = new Headers(request.headers); headers.set('cookie', 'tamed-account-session=' + token);
    return await withCookies(new Request(request.url, { headers }), () => legacyFile.GET(request));
   }
   if (path === '/api/community/my-rating' && !data) {

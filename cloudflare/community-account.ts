@@ -8,22 +8,31 @@ import type { AccountProfile } from '../src/types/account';
 import { assert, id, json, rows, statement, type CommunityEnv, type User } from './community-db';
 import { isEditorId } from '../src/lib/editor-role';
 import { refreshLink } from './community-auth';
-import { updateRankings, ensureReviewRound, distributeNewPiece, assign } from './roundtable';
+import {assertAccountAccess} from './account-access';
+import {previousManuscripts} from './account-manuscripts';
+import { updateRankings, ensureReviewRound, distributeNewPiece } from './roundtable';
 
-export async function profile(env: CommunityEnv, user: User) {
+export async function profile(env: CommunityEnv, user: User, fast=false) {
  let linkPending = user.linked_at < 0;
- if (Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
+ if (!fast&&Date.now() - Math.abs(user.linked_at) > 15 * 60000) {
   try { user = await refreshLink(env, user); linkPending = user.linked_at < 0; }
   catch { linkPending = true; await statement(env.DB!, 'UPDATE users SET linked_at=? WHERE id=?', -Date.now(), user.id).run(); }
  }
  let legacy: AccountProfile = { name: user.real_name, email: user.email, registrationId: user.registration_id || '', works: [], annotations: [], ranks: [], activity: [], likes: [], lastRead: '' };
- if (user.registration_id && user.legacy_token) {
+ await assertAccountAccess(env,user);
+ const cached=await statement(env.DB!,'SELECT data,updated_at FROM account_profile_cache WHERE user_id=?',user.id).first<{data:string;updated_at:number}>();
+ if(cached)legacy=JSON.parse(cached.data);
+ let refreshed=false;
+ if (!fast && user.registration_id && user.legacy_token) {
   try {
   const result = await callSubmissionScript(env.GOOGLE_SCRIPT_URL!, { action: 'accountProfile', token: user.legacy_token }, 25000) as unknown as { success: boolean; profile: AccountProfile };
-  assert(result.success && result.profile, 'Your writing desk is temporarily unavailable.', 503); legacy = result.profile;
+  assert(result.success && result.profile, 'Your writing desk is temporarily unavailable.', 503);
+  const combined=await previousManuscripts(env,user,result.profile,cached?legacy:undefined);legacy=combined.profile;linkPending=linkPending||combined.pending;refreshed=true;
+  await statement(env.DB!,'INSERT INTO account_profile_cache(user_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at',user.id,JSON.stringify(legacy),Date.now()).run();
   } catch { linkPending = true; }
  }
  const db = env.DB!;
+ if(!cached&&!refreshed){const known=await rows<{source:string}>(db,'SELECT source_id AS source FROM source_owners WHERE user_id=? UNION SELECT article_id FROM article_owners WHERE user_id=?',user.id,user.id);legacy.works=known.flatMap(item=>{const article=getPublishedSummary(item.source);return article?[{id:item.source,title:article.title,slug:article.slug,status:'Published',submittedAt:'',hasManuscript:false}]:[];});}
  if (!user.pen_changed_at && legacy.works.some(work => sobuArticleIds.has(work.id))) {
   const result = await statement(db, "UPDATE users SET pen_name='Sobu' WHERE id=? AND pen_changed_at=0 AND pen_name<>'Sobu'", user.id).run();
   if (result.meta.changes) user = { ...user, pen_name: 'Sobu' };
@@ -32,7 +41,9 @@ export async function profile(env: CommunityEnv, user: User) {
   const published = getPublishedSummary(work.id);
   return { ...work, ...(published ? { slug: published.slug, title: published.title, byline: published.byline && published.byline.toLowerCase() !== 'anonymous' && user.pen_changed_at ? publicPenName(work.id, user.pen_name) : published.byline, status: 'Published' } : {}), rating: published?.rating ?? work.rating ?? getPrivateRating(work.id) };
  });
- // Claim editor-prepared sources only after the private backend proves ownership.
+ const published = works.filter(work => work.slug);
+ // Reconcile ownership only after a fresh successful private backend proof.
+ if(refreshed){
  const sourceIds=JSON.stringify(legacy.works.map(work=>work.id));
  if(legacy.works.length)await statement(env.DB!,'INSERT INTO source_owners(source_id,user_id) SELECT value,? FROM json_each(?) WHERE 1 ON CONFLICT(source_id) DO UPDATE SET user_id=excluded.user_id',user.id,sourceIds).run();
  await env.DB!.batch([
@@ -41,7 +52,6 @@ export async function profile(env: CommunityEnv, user: User) {
   statement(env.DB!,`UPDATE article_owners SET user_id=? WHERE article_id IN (SELECT id FROM pieces WHERE owner_id=? AND submission_id IN (SELECT value FROM json_each(?)))`,user.id,user.id,sourceIds),
  ]);
  await statement(env.DB!,'INSERT INTO source_owners(source_id,user_id) SELECT submission_id,? FROM pieces WHERE owner_id=? ON CONFLICT(source_id) DO UPDATE SET user_id=excluded.user_id',user.id,user.id).run();
- const published = works.filter(work => work.slug);
  // Ownership is established by the private backend, never by a claimed public name.
  if (published.length) await statement(db, 'INSERT OR IGNORE INTO article_owners(article_id,user_id) SELECT value,? FROM json_each(?)', user.id, JSON.stringify(published.map(work => work.id))).run();
  const ranked = published.flatMap(work => { const rank = getPublishedSummary(work.id)?.rank; return rank ? [rank] : []; }).sort((a, b) => a.rank! - b.rank!)[0];
@@ -51,7 +61,7 @@ export async function profile(env: CommunityEnv, user: User) {
  ]);
  else if (user.registration_id) await statement(db, 'INSERT OR IGNORE INTO writer_rankings(writer_key,name,user_id,legacy_points,legacy_total,legacy_count,points) VALUES(?,?,?,0,0,0,0)', 'user:' + user.id, user.pen_name, user.id).run();
  await updateRankings(db);
- if (user.registration_id) await assign(db, user);
+ }
  const ranking = await statement(db, 'SELECT rank,points,average,untamed FROM writer_rankings WHERE user_id=?', user.id).first<{ rank: number | null; points: number; average: number | null; untamed: number }>();
  const roundtableWorks = await rows<{ id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }>(db, `SELECT id,submission_id AS source,public_title AS title,status,score,review_count AS count,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS blueCount,(SELECT COUNT(*) FROM reviews r LEFT JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND COALESCE(b.editor,0)=0 AND r.weight=2) AS untamedCount,COALESCE((SELECT note FROM editor_decisions d WHERE d.piece_id=pieces.id),(SELECT note FROM editor_holds h WHERE h.piece_id=pieces.id)) AS editorialNote,(SELECT issue_number FROM editor_releases e WHERE e.piece_id=pieces.id) AS scheduledIssue,(SELECT release_at FROM editor_releases e WHERE e.piece_id=pieces.id) AS scheduledFor,(SELECT AVG(r.rating) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialScore,(SELECT COUNT(*) FROM reviews r JOIN ballot_roles b ON b.kind='piece' AND b.article_id=r.piece_id AND b.user_id=r.user_id WHERE r.piece_id=pieces.id AND b.editor=1) AS editorialCount FROM pieces WHERE owner_id=? ORDER BY created_at DESC`, user.id);
  const archivedSources = new Set(published.map(work => work.id));
@@ -68,7 +78,7 @@ export async function profile(env: CommunityEnv, user: User) {
  const likes = (legacy.likes || []).flatMap(item => { const piece = getPublishedSummary(item.articleId); return piece ? [{ ...item, title: piece.title, slug: piece.slug }] : []; });
  const extraLikes = await rows<{ articleId: string; count: number }>(db, 'SELECT l.article_id AS articleId,COUNT(*) AS count FROM likes l JOIN article_owners o ON o.article_id=l.article_id WHERE o.user_id=? GROUP BY l.article_id', user.id);
  for (const item of extraLikes) { const existing = likes.find(like => like.articleId === item.articleId); if (existing) existing.count += item.count; else { const piece = getPublishedSummary(item.articleId); likes.push({ ...item, title: piece?.title || communityWorks.find(work => work.id === item.articleId)?.title || 'Your writing', slug: piece?.slug || '' }); } }
- return json({ ...legacy, linkPending, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, editor:isEditorId(user.registration_id)||!!user.editor, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...await privateNotifications(db,user), ...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
+ return json({ ...legacy, syncing:fast&&!!user.registration_id&&(!cached||Date.now()-cached.updated_at>60000), linkPending, name: user.real_name, penName: user.pen_name, penChangedAt: user.pen_changed_at, registrationId: user.registration_id || '', email: user.email, registered: !!user.registration_id, editor:isEditorId(user.registration_id)||!!user.editor, untamed: !!ranking?.untamed, communityRank: ranking, communityWorks, comments, works: works.filter(work => !communityWorks.some(piece => piece.source === work.id)), annotations: saved.map(item => JSON.parse(item.data)), libraryTotal: total?.count || 0, libraryCursor: (total?.count || 0) > 25 ? 25 : null, activity: [...await privateNotifications(db,user), ...notificationItems, ...legacyActivity].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), activityCursor: null, likes, ranks: [], lastRead: user.last_read });
 }
 export async function library(env: CommunityEnv, user: User, query: URLSearchParams) {
  const slug = query.get('article'), offset = Number(query.get('offset') || 0);

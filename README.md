@@ -51,3 +51,15 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 # tamed
+
+## Season access and account preservation
+
+On **8 January 2027, 00:00 Asia/Dhaka** (7 January, 18:00 UTC), private TAMED account access is limited to verified current-season registrations, editors and the exact ten team IDs confirmed in Authorized Writers rows 2–11. The policy is enforced by the Worker for existing sessions as well as sign-in, submissions, drafts and downloads. Public journal pages remain readable.
+
+`TAMED_ACTIVE_SEASON` in `wrangler.jsonc` is currently `2`. Set it to the next season number when that season becomes current. Registration IDs must still pass the existing signed registration verification; an ID prefix alone never authenticates a writer. Team access uses an exact allowlist, not every `BCWO-` ID.
+
+The cutoff never deletes users, drafts, annotations, votes, manuscripts or published work, and never changes the shared competition spreadsheet or Apps Script. A new eligible registration verified against the same email reuses the original account ID. Historical same-email identities are retained to retrieve earlier manuscript records and files, without giving those expired IDs current account access.
+
+The private dashboard first requests `/api/account?fast=1`, using account-scoped saved records without manuscript backend calls. A background refresh reconciles verified records; reviews are assigned when the review desk is opened rather than on every dashboard visit. The recovery screen exposes no manuscripts or library data.
+
+Editors can update any announcement or poll. Changes preserve prior versions and reject stale saves. Changing a poll with votes requires an explicit new voting round: previous wording and votes are archived, the poll reopens, and everyone receives a fresh in-app notification. Announcement edits update the existing notification. Local verification covers cutoff boundaries, all ten team IDs, future-season recovery, original manuscripts, cross-account privacy, stale poll forms and concurrent edits: `npm run test:roundtable` after an API or full Cloudflare build.

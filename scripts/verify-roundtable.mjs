@@ -24,6 +24,7 @@ class Query {
 const DB = { prepare: sql => new Query(sql), async batch(statements) { database.exec('BEGIN IMMEDIATE'); try { const results = statements.map(query => query.execute()); database.exec('COMMIT'); return results; } catch (error) { database.exec('ROLLBACK'); throw error; } } };
 const { default: worker } = await import('../.cloudflare/worker.mjs');
 const env = { COMMUNITY_ENABLED: 'true', DB, GOOGLE_CLIENT_ID: 'fixture-client.apps.googleusercontent.com', TAMED_BRIDGE_SECRET: 'fixture-secret-not-a-real-credential', GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/LOCAL_ONLY/exec' };
+process.env.GOOGLE_SCRIPT_URL=env.GOOGLE_SCRIPT_URL;
 const { publicKey, privateKey } = await generateKeyPair('RS256');
 const key = await exportJWK(publicKey); key.kid = 'fixture-key'; key.alg = 'RS256';
 let bridgeCalls = 0;
@@ -51,6 +52,7 @@ globalThis.fetch = async (url, options) => {
   return Response.json({ success: true, accountProtocol: 1, registered, ...(registered ? { registrationId: user.registration_id, name: user.real_name, token: user.legacy_token } : {}) });
  }
  if (data.action === 'accountProfile') return Response.json({ success: true, profile: { name: 'Fixture', works: ownedWorks.get(data.token)||[{ id: data.token==='legacy-token-300'?'EDITOR-SUBMISSION':'NEW-SUBMISSION', title: 'Original' }], activity: [], likes: [], annotations: [], ranks: [] } });
+ if(data.action==='accountDownload'){const owned=(ownedWorks.get(data.token)||[]).some(work=>work.id===data.id);return Response.json({success:owned,accountProtocol:1,...(owned?{data:Buffer.from('Original manuscript: '+data.id).toString('base64'),name:data.id+'.txt',type:'text/plain'}:{code:'ACCOUNT_NOT_FOUND'})});}
  if (data.action === 'accountLibrary') return Response.json({ success: true, annotations: [], nextCursor: null });
  if (uploadBackend && ['beginUpload', 'uploadPart', 'finishUpload'].includes(data.action)) return Response.json(uploadBackend.post(data));
  throw new Error('Unexpected outbound action: ' + data.action);
@@ -687,3 +689,64 @@ assert(!(await request('/api/community/notifications',null,reader.cookie)).body.
 console.log('PASS: new polls and announcements notify all writer/editor/reader accounts; direct post links; no duplicate notifications; existing and later accounts; independent read state; closed/removed polls; editor-only creation and writer-only voting. No live posts, votes, emails or remote writes.');
 
 console.log('PASS: Google signatures/audience/expiry/nonce/replay; authenticated email linking; private review identities and libraries; 1–10 validation; distinct immutable voters; editor-approved Thursday publication; no automatic vote threshold; separate editorial/community scores; low-score publication; immutable weighted votes; author-only histograms; reader engagement; pen-name cooldown; rotating five-piece queue with unlimited reviews; exact historical mapping and preserved baselines; archive voting; total-score ranks and green ticks; both season IDs; late arrivals and rotation; upload format restriction; retry-safe review copies. No tabs, emails, real accounts or remote writes.');
+// Editor updates preserve originals, meaning of votes, and notification identity.
+const editedNotice=await request('/api/community/bulletin',{action:'editAnnouncement',id:broadcastAnnouncement.id,revision:1,title:'Updated announcement',body:'Updated details for every account.'},editors[1].cookie);
+assert.equal(editedNotice.response.status,200,JSON.stringify(editedNotice.body));assert.equal(editedNotice.body.announcements.find(a=>a.id===broadcastAnnouncement.id).revision,2);
+assert.equal((await request('/api/community/bulletin',{action:'editAnnouncement',id:broadcastAnnouncement.id,revision:1,title:'Stale',body:'Old window'},editors[0].cookie)).response.status,409);
+assert.equal((await request('/api/community/bulletin',{action:'editAnnouncement',id:broadcastAnnouncement.id,revision:2,title:'Forged',body:'Not an editor'},author.cookie)).response.status,403);
+assert(JSON.parse(get("SELECT payload FROM writer_bulletin_history WHERE kind='announcement' AND id=?",broadcastAnnouncement.id).payload).body===broadcastAnnouncement.body);
+assert.equal((await request('/api/community/notifications',null,reader.cookie)).body.activity.find(a=>a.id==='bulletin:announcement:'+broadcastAnnouncement.id).text,'Updated details for every account.');
+const freshPoll=(await request('/api/community/bulletin',{action:'createPoll',question:'First wording?',options:['Yes','No']},editors[0].cookie)).body.polls.find(p=>p.question==='First wording?');
+const revisePoll=(revision,resetVotes=false)=>({action:'editPoll',id:freshPoll.id,revision,question:'Revised wording?',options:['Yes, proceed','No, keep it'],resetVotes});
+assert.equal((await request('/api/community/bulletin',revisePoll(1),editors[1].cookie)).response.status,200);
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:freshPoll.id,choice:0,revision:1},author.cookie)).response.status,409);
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:freshPoll.id,choice:0,revision:2},author.cookie)).response.status,200);
+assert.equal((await request('/api/community/bulletin',{...revisePoll(2),question:'Different meaning?'},editors[0].cookie)).response.status,409);
+assert.equal((await request('/api/community/bulletin',{...revisePoll(2,true),question:'New voting round?'},editors[0].cookie)).response.status,200);
+assert.equal(get('SELECT COUNT(*) AS n FROM writer_poll_votes WHERE poll_id=?',freshPoll.id).n,0);
+assert.equal(get('SELECT choice FROM writer_poll_vote_history WHERE poll_id=? AND revision=2 AND user_id=?',freshPoll.id,author.id).choice,0);
+assert.equal(JSON.parse(get("SELECT payload FROM writer_bulletin_history WHERE kind='poll' AND id=? AND revision=2",freshPoll.id).payload).question,'Revised wording?');
+assert.equal((await request('/api/community/bulletin',{action:'vote',poll:freshPoll.id,choice:1,revision:3},author.cookie)).response.status,200);
+const [editA,editB]=await Promise.all(['A','B'].map(title=>request('/api/community/bulletin',{action:'editAnnouncement',id:broadcastAnnouncement.id,revision:2,title,body:'Concurrent update'},editors[0].cookie)));assert.deepEqual([editA.response.status,editB.response.status].sort(),[200,409]);
+console.log('PASS: editors update any bulletin; archived originals; stale/concurrent edits blocked; old poll forms rejected; voted wording requires explicit new round; archived votes retained; repeat voting only in new round.');
+
+// Fast dashboard reads are private, local, and perform no manuscript bridge requests.
+let profileFetches=0;const fixtureFetch=globalThis.fetch;globalThis.fetch=async(url,options)=>{if(options?.body&&JSON.parse(options.body).action==='accountProfile')profileFetches++;return fixtureFetch(url,options);};
+await request('/api/account',null,author.cookie);const callsBeforeFast=profileFetches;
+const fastDesk=await request('/api/account?fast=1',null,author.cookie);assert.equal(fastDesk.response.status,200);assert.equal(profileFetches,callsBeforeFast);
+const otherDesk=await request('/api/account?fast=1',null,reader.cookie);assert.equal(otherDesk.body.works.length,0);assert.equal(profileFetches,callsBeforeFast);
+console.log('PASS: fast dashboard requires zero manuscript backend calls; private cache scoped to account; existing work preserved.');
+
+// Exact Bangladesh midnight cutoff, server-side access, and same-email account recovery.
+const realNow=Date.now;let testNow=Date.parse('2027-01-07T17:59:59.999Z');Date.now=()=>testNow;
+try{
+ const finalist=user(9001),seasonTwo=user(9002),team=user(9003),pretender=user(9004),cutoffEditor=user(9005);
+ for(const [owner,registration] of [[finalist,'BCWO-01-FINALIST'],[seasonTwo,'BCWO-S2-20270002'],[team,'BCWO-A95N-541'],[pretender,'BCWO-Z99Z-999'],[cutoffEditor,'ED-900005']])execute('UPDATE users SET registration_id=? WHERE id=?',registration,owner.id);
+ const preservedId=crypto.randomUUID();execute('INSERT INTO writing_drafts(owner_id,id,title,text,language,genre,revision,last_save_id,updated_at) VALUES(?,?,?,?,?,?,1,?,?)',finalist.id,preservedId,'Preserved writing','My original manuscript','English','fiction',crypto.randomUUID(),testNow);
+ ownedWorks.set('legacy-token-9001',[{id:'OLD-SEASON-MANUSCRIPT',title:'My Season 1 manuscript',status:'Received',hasManuscript:true}]);
+ await request('/api/account',null,finalist.cookie);
+ assert.equal((await request('/api/account?fast=1',null,finalist.cookie)).body.restricted,undefined);
+ testNow++;const restricted=await request('/api/account?fast=1',null,finalist.cookie);assert.equal(restricted.body.restricted,true);assert.deepEqual(restricted.body.works,[]);assert.deepEqual(restricted.body.annotations,[]);
+ for(const path of ['/api/community/drafts','/api/community/notifications','/api/account?library=1','/api/account/file?id=private','/api/community/review'])assert.equal((await request(path,null,finalist.cookie)).response.status,403,path);
+ assert.equal((await request('/api/account',{action:'penName',penName:'Blocked'},finalist.cookie)).response.status,403);
+ assert.equal((await request('/api/auth/registration',{registrationId:'BCWO-01-FINALIST',email:finalist.email})).response.status,403);
+ for(const owner of [seasonTwo,team,cutoffEditor]){const response=await request('/api/account?fast=1',null,owner.cookie);assert.equal(response.response.status,200);assert(!response.body.restricted);}
+ assert.equal((await request('/api/account?fast=1',null,pretender.cookie)).body.restricted,true);
+ assert.equal(get('SELECT text FROM writing_drafts WHERE owner_id=? AND id=?',finalist.id,preservedId).text,'My original manuscript');
+ editorAliases.set(finalist.email+':bcwo-01-finalist',{registration_id:'BCWO-01-FINALIST',real_name:'Original writer',legacy_token:'legacy-token-9001'});
+ ownedWorks.set('legacy-token-9001-s2',[{id:'NEW-SEASON-MANUSCRIPT',title:'My Season 2 manuscript',status:'Received',hasManuscript:true}]);
+ extraRegistrations.set(finalist.email,{registration_id:'BCWO-S2-RECOVERY9001',real_name:'Recovered writer',legacy_token:'legacy-token-9001-s2'});
+ const recovered=await request('/api/account',{action:'linkRegistration',registrationId:'BCWO-S2-RECOVERY9001'},finalist.cookie);assert.equal(recovered.response.status,200,JSON.stringify(recovered.body));assert(!recovered.body.restricted);assert.equal(get('SELECT id FROM users WHERE email=?',finalist.email).id,finalist.id);
+ assert.deepEqual(recovered.body.works.map(work=>work.id).sort(),['NEW-SEASON-MANUSCRIPT','OLD-SEASON-MANUSCRIPT']);
+ const oldFile=await request('/api/account/file?id=OLD-SEASON-MANUSCRIPT',null,finalist.cookie);assert.equal(oldFile.body.success,true,JSON.stringify(oldFile.body));assert.equal(Buffer.from(oldFile.body.data,'base64').toString(),'Original manuscript: OLD-SEASON-MANUSCRIPT');
+ assert.equal((await request('/api/account/file?id=OLD-SEASON-MANUSCRIPT',null,seasonTwo.cookie)).body.success,false,'Other accounts cannot use prior-ID manuscript links');
+ assert.equal((await request('/api/community/drafts?id='+preservedId,null,finalist.cookie)).body.draft.text,'My original manuscript');
+ const teamIds=['BCWO-H63J-780','BCWO-T47S-326','BCWO-Q71L-608','BCWO-R28G-694','BCWO-Y34F-965','BCWO-7J4M-560','BCWO-A95N-541','BCWO-M92V-847','BCWO-X83P-456','BCWO-V76K-835'];
+ for(const [index,registration] of teamIds.entries()){if(registration==='BCWO-A95N-541')continue;const member=user(9010+index);execute('UPDATE users SET registration_id=? WHERE id=?',registration,member.id);assert(!(await request('/api/account?fast=1',null,member.cookie)).body.restricted,registration);}
+ assert.equal((await request('/api/community/public?id=automatic-seven',null,finalist.cookie)).response.status,200,'Published writing remains publicly readable after the cutoff');
+ env.TAMED_ACTIVE_SEASON='3';assert.equal((await request('/api/account?fast=1',null,seasonTwo.cookie)).body.restricted,true);
+ extraRegistrations.set(finalist.email,{registration_id:'BCWO-S3-RECOVERY9001',real_name:'Recovered writer',legacy_token:'legacy-token-9001'});
+ const futureLogin=await request('/api/auth/registration',{registrationId:'BCWO-S3-RECOVERY9001',email:finalist.email});assert.equal(futureLogin.response.status,200,JSON.stringify(futureLogin.body));assert.equal(get('SELECT id FROM users WHERE email=?',finalist.email).id,finalist.id);assert.equal(get('SELECT text FROM writing_drafts WHERE id=?',preservedId).text,'My original manuscript');
+ assert.equal((await request('/api/account?fast=1',null,team.cookie)).body.restricted,undefined);
+ console.log('PASS: exact Jan 8 Bangladesh cutoff; S1 sessions and mutations blocked; real team/editor/S2 access preserved; arbitrary BCWO IDs blocked; manuscripts retained; same-email S2 and future S3 restore original account and drafts.');
+}finally{Date.now=realNow;delete env.TAMED_ACTIVE_SEASON;globalThis.fetch=fixtureFetch;}

@@ -19,7 +19,8 @@
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://www.tamed.online",
     "GOOGLE_CLIENT_ID": "1002885884888-5n05b7mldsdgf6v4gl77gaa171ld8v55.apps.googleusercontent.com",
-    "COMMUNITY_ENABLED": "true"
+    "COMMUNITY_ENABLED": "true",
+    "TAMED_ACTIVE_SEASON": "2"
   },
   "workers_dev": true,
   "preview_urls": false,

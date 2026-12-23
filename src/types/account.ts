@@ -8,6 +8,7 @@ export type OwnedWork = { id: string; title: string; status: string; submittedAt
 export type WriterRank = { name: string; rank: number | null; points: number; average: string | null; pieces: number };
 export type WriterActivity = { threadId?:string; id: string; articleId: string; type: 'like' | 'comment' | 'publication' | 'schedule' | 'feedback' | 'reply' | 'poll' | 'announcement'; text: string; createdAt: string; slug?: string; title?: string; href?: string };
 export type AccountProfile = {
+  restricted?:boolean; currentSeason?:number; syncing?:boolean;
   registered?: boolean; editor?:boolean; penName?: string; penChangedAt?: number; untamed?: boolean; linkPending?: boolean;
   communityRank?: { rank: number | null; points: number; average: number | null; untamed: number } | null;
   communityWorks?: { scheduledIssue?:number|null;scheduledFor?:number|null;blueCount?:number;untamedCount?:number;editorialNote?:string; id: string; source: string; title: string; status: string; score: number | null; count: number;editorialScore:number|null;editorialCount:number }[];
