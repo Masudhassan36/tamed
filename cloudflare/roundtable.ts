@@ -9,6 +9,7 @@ import { isEditorId } from '../src/lib/editor-role';
 import { ballotRole, editorSql } from './ballot-role';
 import { assert, json, rows, statement, type Database, type User } from './community-db';
 import { getHistoricalRatings } from '@/lib/writer-catalog';
+import { zoharaAuthor, zoharaFormerAlias } from '../src/lib/author-ranking';
 import { ensureCommunitySchema } from './community-schema';
 export const REVIEW_QUEUE_SIZE = 5;
 const ROTATION_MS = 15 * 60000;
@@ -17,7 +18,7 @@ type Piece = { id: string; issue_id: string; owner_id: string; status: string; m
 export async function ensureReviewRound(db: Database, now = Date.now()) {
  const week = 7 * 86400000, starts = Math.floor((now - 21600000) / week) * week + 21600000;
  const issueId = 'round-' + new Date(starts).toISOString().slice(0, 10);
- await statement(db, 'INSERT OR IGNORE INTO issues(id,title,starts_at,ends_at,snapshot_ready) VALUES(?,?,?,?,1)', issueId, 'Roundtable · ' + new Date(starts).toISOString().slice(0, 10), starts, starts + week).run();
+ await statement(db, 'INSERT OR IGNORE INTO issues(id,title,starts_at,ends_at,snapshot_ready) VALUES(?,?,?,?,1)', issueId, 'Roundtable � ' + new Date(starts).toISOString().slice(0, 10), starts, starts + week).run();
  return issueId;
 }
 export function scoreStatements(db: Database, pieceId: string) {
@@ -44,6 +45,17 @@ export async function updateRankings(db: Database) {
    ON CONFLICT(writer_key) DO UPDATE SET legacy_points=excluded.legacy_points,legacy_total=excluded.legacy_total,legacy_count=excluded.legacy_count WHERE legacy_total IS NOT excluded.legacy_total OR legacy_count IS NOT excluded.legacy_count OR legacy_points IS NOT excluded.legacy_points`,historical),
   statement(db,`WITH historical AS (SELECT json_extract(value,'$.writerKey') AS writer_key,SUM(json_extract(value,'$.rating')) AS total,COUNT(*) AS count FROM json_each(?) GROUP BY writer_key)
    UPDATE writer_rankings SET legacy_points=COALESCE((SELECT total FROM historical h WHERE h.writer_key=writer_rankings.writer_key),0),legacy_total=COALESCE((SELECT total FROM historical h WHERE h.writer_key=writer_rankings.writer_key),0),legacy_count=0 WHERE NOT EXISTS(SELECT 1 FROM historical h WHERE h.writer_key=writer_rankings.writer_key) AND (legacy_total!=0 OR legacy_points!=0 OR legacy_count!=0)`,historical),
+  // The editor confirmed that both public names belong to the same author. Reattribute
+  // existing archive ballots, retaining their IDs, values, weights and feedback.
+  statement(db,'UPDATE archive_ratings SET writer_key=? WHERE writer_key=?',zoharaAuthor,zoharaFormerAlias),
+  // If the former alias held the verified account linkage, transfer it only when
+  // the canonical row is unclaimed and private article ownership proves the identity.
+  statement(db,`UPDATE writer_rankings SET user_id=NULL WHERE writer_key=? AND user_id IS NOT NULL
+   AND user_id=(SELECT user_id FROM article_owners WHERE article_id='TMD-20261216-072213-8318')
+   AND EXISTS(SELECT 1 FROM writer_rankings WHERE writer_key=? AND user_id IS NULL)`,zoharaFormerAlias,zoharaAuthor),
+  statement(db,`UPDATE writer_rankings SET user_id=(SELECT user_id FROM article_owners WHERE article_id='TMD-20261216-072213-8318')
+   WHERE writer_key=? AND user_id IS NULL AND EXISTS(SELECT 1 FROM article_owners a WHERE a.article_id='TMD-20261216-072213-8318'
+   AND NOT EXISTS(SELECT 1 FROM writer_rankings w WHERE w.user_id=a.user_id))`,zoharaAuthor),
   db.prepare(`WITH votes AS (
    SELECT w.writer_key,r.rating,r.weight FROM writer_rankings w JOIN pieces p ON p.owner_id=w.user_id AND p.status='accepted' AND p.moderation='approved' JOIN reviews r ON r.piece_id=p.id
    UNION ALL SELECT writer_key,rating,weight FROM archive_ratings WHERE writer_key IS NOT NULL
@@ -107,7 +119,7 @@ export async function rate(db: Database,user:User,data:Record<string,unknown>,pu
  const existing=await statement(db,'SELECT rating FROM reviews WHERE piece_id=? AND user_id=?',piece.id,user.id).first<{rating:number}>();
  if(existing){assert(existing.rating===data.rating,'You have already rated this piece. Each writer can rate once.',409);const issue=await scheduleEditorRatings(db,Date.now(),piece.id);return json({saved:true,alreadyRated:true,...(issue?{scheduledIssue:issue.issueNumber,scheduledFor:issue.releaseAt}:{})});}
  const feedback=typeof data.feedback==='string'?data.feedback.trim():'';
- assert(feedback.length<=40000&&(publicPiece||feedback.length>=20),'Write constructive feedback of 20–40,000 characters.');
+ assert(feedback.length<=40000&&(publicPiece||feedback.length>=20),'Write constructive feedback of 20-40,000 characters.');
  const now=Date.now();
  const results=await db.batch([
   statement(db,`INSERT OR IGNORE INTO reviews(piece_id,user_id,assignment_id,weight,rating,feedback,public_consent,public_approved,created_at,updated_at) SELECT ?,?, ?,CASE WHEN ${editorSql()} THEN 1 WHEN untamed=1 THEN 2 ELSE 1 END,?,?,?,?,?,? FROM users WHERE id=? AND registration_id IS NOT NULL`,piece.id,user.id,assignmentId,data.rating,feedback,data.publicConsent===true?1:0,data.shareFeedback===true&&data.publicConsent===true?1:0,now,now,user.id),

@@ -1,7 +1,14 @@
 import type { EditorialRating } from './articles';
 
 const points: Record<EditorialRating, number> = { '2': 2, '2+': 2.5, '3': 3, '3+': 3.5, '4': 4, '4+': 4.5, '5': 5, '5+': 5.5 };
-export const canonicalAuthor = (name: string) => ['samiha', 'samiha mumtaj'].includes(name.trim().toLowerCase()) ? 'Samiha' : name;
+export const zoharaAuthor = 'Zohara H. Khan';
+export const zoharaFormerAlias = 'Zohara Haroon Khan';
+export const canonicalAuthor = (name: string) => {
+  const normalized = name.trim().toLowerCase();
+  if (['samiha', 'samiha mumtaj'].includes(normalized)) return 'Samiha';
+  if ([zoharaAuthor.toLowerCase(), zoharaFormerAlias.toLowerCase()].includes(normalized)) return zoharaAuthor;
+  return name;
+};
 export function rankAuthors<T extends { author: string | null; editorialRating: EditorialRating | null }>(articles: T[]) {
   const groups = new Map<string, T[]>();
   for (const article of articles) if (article.author) {
