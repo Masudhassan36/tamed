@@ -15,6 +15,7 @@ import issueEightRecords from "./issue8-articles.json";
 import issueNineRecords from "./issue9-articles.json";
 import { sobuArticleIds } from "./pen-name";
 import issueTenRecords from "./issue10-articles.json";
+import issueElevenRecords from "./issue11-articles.json";
 import manuscriptFormatRecords from "./manuscript-formats.json";
 import { findCategory } from "./content";
 import type { CategorySlug } from "./content";
@@ -181,9 +182,9 @@ export function getStandfirst(article: Article): string | null {
   const candidate = lines.find((line) => normaliseHeading(line) !== title);
   if (!candidate) return null;
   if (candidate.length <= STANDFIRST_LIMIT) return candidate;
-  const firstSentence = candidate.match(/^.*?[.!?…](?=\s|$)/)?.[0]?.trim();
+  const firstSentence = candidate.match(/^.*?[.!?.](?=\s|$)/)?.[0]?.trim();
   if (firstSentence && firstSentence.length <= STANDFIRST_LIMIT) return firstSentence;
-  return `${candidate.slice(0, STANDFIRST_LIMIT - 1).trimEnd()}…`;
+  return `${candidate.slice(0, STANDFIRST_LIMIT - 1).trimEnd()}.`;
 }
 
 // Returns the first content line of the article (skipping the title line if the
@@ -236,6 +237,7 @@ const publishedFeed = [
   ...(issueEightRecords as unknown as Article[]),
   ...(issueNineRecords as unknown as Article[]),
   ...(issueTenRecords as unknown as Article[]),
+  ...(issueElevenRecords as unknown as Article[]),
 ].map((article) => {
   const paragraphs = (manuscriptFormatRecords as unknown as Record<string, ManuscriptParagraph[]>)[article.id];
   const author = sobuArticleIds.has(article.id) && article.authorType !== "anonymous" ? "Sobu" :
@@ -340,4 +342,3 @@ export function toArticleCardData(article: Article): ArticleCardData {
     issue: article.issue,
   };
 }
-
